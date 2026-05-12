@@ -45,6 +45,10 @@ class ApiSettings(BaseSettings):
     # Filesystem root used by the in-process workspace manager.
     workspaces_root: Path = Path.home() / ".chompute" / "workspaces"
 
+    # Where the local-dir snapshot backend writes tarballs. The hosted product
+    # swaps in an S3-compatible :class:`SnapshotStorage` implementation.
+    snapshots_root: Path = Path.home() / ".chompute" / "snapshots"
+
 
 def get_settings() -> ApiSettings:
     """Return a fresh settings instance."""

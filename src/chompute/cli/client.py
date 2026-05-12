@@ -9,6 +9,8 @@ import httpx
 from chompute.api.models import (
     CreateWorkspaceRequest,
     LoginResponse,
+    Snapshot,
+    SnapshotListResponse,
     Workspace,
     WorkspaceListResponse,
 )
@@ -80,6 +82,17 @@ class ApiClient:
 
     def destroy_workspace(self, name: str) -> None:
         self._request("DELETE", f"/v1/workspaces/{name}")
+
+    def snapshot_workspace(self, name: str, tag: str) -> Snapshot:
+        response = self._request("POST", f"/v1/workspaces/{name}/snapshots", json={"tag": tag})
+        return Snapshot.model_validate(response.json())
+
+    def list_snapshots(self, name: str) -> list[str]:
+        response = self._request("GET", f"/v1/workspaces/{name}/snapshots")
+        return SnapshotListResponse.model_validate(response.json()).tags
+
+    def restore_workspace(self, name: str, tag: str) -> None:
+        self._request("POST", f"/v1/workspaces/{name}/restore", json={"tag": tag})
 
 
 def _extract_detail(response: httpx.Response) -> str:

@@ -91,6 +91,55 @@ def stop(name: str) -> None:
     console.print(f"✓ workspace [bold]{name}[/bold] is now {workspace.status.value}")
 
 
+@workspace_app.command("snapshot")
+def snapshot(
+    name: str = typer.Argument(..., help="Workspace name."),
+    tag: str = typer.Argument(..., help="Snapshot tag (kebab-case)."),
+) -> None:
+    """Snapshot a stopped workspace's disk + memory.db."""
+    client = _client()
+    try:
+        snap = client.snapshot_workspace(name, tag)
+    except ApiError as exc:
+        error(str(exc))
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"✓ snapshot [bold]{tag}[/bold] of {snap.workspace_name} "
+        f"({snap.size_bytes / 1024:.1f} KB, sha256={snap.sha256[:12]}...)"
+    )
+
+
+@workspace_app.command("snapshots")
+def list_snapshots_cmd(name: str = typer.Argument(..., help="Workspace name.")) -> None:
+    """List snapshot tags for a workspace."""
+    client = _client()
+    try:
+        tags = client.list_snapshots(name)
+    except ApiError as exc:
+        error(str(exc))
+        raise typer.Exit(code=1) from exc
+    if not tags:
+        console.print(f"[dim]no snapshots yet for {name}[/dim]")
+        return
+    for tag in tags:
+        console.print(tag)
+
+
+@workspace_app.command("restore")
+def restore(
+    name: str = typer.Argument(..., help="Workspace name."),
+    tag: str = typer.Argument(..., help="Snapshot tag."),
+) -> None:
+    """Restore a snapshot over the workspace's disk + memory.db."""
+    client = _client()
+    try:
+        client.restore_workspace(name, tag)
+    except ApiError as exc:
+        error(str(exc))
+        raise typer.Exit(code=1) from exc
+    console.print(f"✓ restored [bold]{name}[/bold] from snapshot '{tag}'")
+
+
 @workspace_app.command("destroy")
 def destroy(
     name: str,

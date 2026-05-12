@@ -109,6 +109,24 @@ class WorkspaceStatusUpdate(BaseModel):
     status: WorkspaceStatus
 
 
+class Snapshot(BaseModel):
+    """A snapshot of a workspace's filesystem + memory DB."""
+
+    workspace_name: str
+    tag: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+
+
+class SnapshotRequest(BaseModel):
+    tag: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+
+
+class SnapshotListResponse(BaseModel):
+    tags: list[str]
+
+
 def utcnow() -> datetime:
     """Timezone-aware UTC ``now`` — keeps timestamps comparable across hosts."""
     return datetime.now(tz=UTC)

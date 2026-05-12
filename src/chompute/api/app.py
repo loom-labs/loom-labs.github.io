@@ -27,6 +27,9 @@ from chompute.api.models import (
     Node,
     NodeListResponse,
     NodeRegistrationRequest,
+    Snapshot,
+    SnapshotListResponse,
+    SnapshotRequest,
     Workspace,
     WorkspaceListResponse,
     WorkspaceStatus,
@@ -34,6 +37,13 @@ from chompute.api.models import (
 )
 from chompute.api.node_registry import NodeNotFoundError, NodeRegistry
 from chompute.api.router import NoAvailableNodeError
+from chompute.api.snapshot_storage import LocalDirStorage, SnapshotStorage
+from chompute.api.snapshots import (
+    SnapshotNotFoundError,
+    list_snapshots,
+    restore_workspace,
+    snapshot_workspace,
+)
 from chompute.api.storage import (
     WorkspaceAlreadyExistsError,
     WorkspaceNotFoundError,
@@ -45,6 +55,7 @@ from chompute.api.ws_proxy import bridge as ws_bridge
 _REGISTRY_CACHE: dict[Path | None, WorkspaceRegistry] = {}
 _NODE_REGISTRY: NodeRegistry = NodeRegistry()
 _PROCESS_MANAGER: WorkspaceProcessManager | None = None
+_SNAPSHOT_STORAGE: SnapshotStorage | None = None
 
 
 def _registry_for(state_path: Path | None) -> WorkspaceRegistry:
@@ -60,12 +71,20 @@ def _process_manager_for(root: Path) -> WorkspaceProcessManager:
     return _PROCESS_MANAGER
 
 
+def _snapshot_storage_for(snapshots_root: Path) -> SnapshotStorage:
+    global _SNAPSHOT_STORAGE
+    if _SNAPSHOT_STORAGE is None:
+        _SNAPSHOT_STORAGE = LocalDirStorage(snapshots_root)
+    return _SNAPSHOT_STORAGE
+
+
 def reset_registry_cache() -> None:
     """Clear the registry caches — used by tests for isolation."""
-    global _NODE_REGISTRY, _PROCESS_MANAGER
+    global _NODE_REGISTRY, _PROCESS_MANAGER, _SNAPSHOT_STORAGE
     _REGISTRY_CACHE.clear()
     _NODE_REGISTRY = NodeRegistry()
     _PROCESS_MANAGER = None
+    _SNAPSHOT_STORAGE = None
 
 
 def get_registry(
@@ -82,6 +101,12 @@ def get_process_manager(
     settings: ApiSettings = Depends(get_settings),
 ) -> Generator[WorkspaceProcessManager, None, None]:
     yield _process_manager_for(settings.workspaces_root)
+
+
+def get_snapshot_storage(
+    settings: ApiSettings = Depends(get_settings),
+) -> Generator[SnapshotStorage, None, None]:
+    yield _snapshot_storage_for(settings.snapshots_root)
 
 
 def create_app() -> FastAPI:
@@ -279,6 +304,93 @@ def create_app() -> FastAPI:
         registry: WorkspaceRegistry = Depends(get_registry),
     ) -> BillingPeriodResponse:
         return billing_period(registry.list())
+
+    # ---- snapshots ----
+
+    @app.post(
+        "/v1/workspaces/{name}/snapshots",
+        response_model=Snapshot,
+        status_code=status.HTTP_201_CREATED,
+        tags=["snapshots"],
+    )
+    def snapshots_create(
+        name: str,
+        body: SnapshotRequest,
+        _: str = Depends(require_token),
+        settings: ApiSettings = Depends(get_settings),
+        registry: WorkspaceRegistry = Depends(get_registry),
+        storage_backend: SnapshotStorage = Depends(get_snapshot_storage),
+    ) -> Snapshot:
+        try:
+            workspace = registry.get(name)
+        except WorkspaceNotFoundError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
+            ) from exc
+        if workspace.status == WorkspaceStatus.RUNNING:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="stop the workspace before snapshotting (V1 limitation)",
+            )
+        try:
+            return snapshot_workspace(
+                workspace_name=name,
+                tag=body.tag,
+                workspace_root=settings.workspaces_root,
+                storage=storage_backend,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    @app.get(
+        "/v1/workspaces/{name}/snapshots",
+        response_model=SnapshotListResponse,
+        tags=["snapshots"],
+    )
+    def snapshots_list(
+        name: str,
+        _: str = Depends(require_token),
+        storage_backend: SnapshotStorage = Depends(get_snapshot_storage),
+    ) -> SnapshotListResponse:
+        return SnapshotListResponse(
+            tags=list_snapshots(workspace_name=name, storage=storage_backend)
+        )
+
+    @app.post(
+        "/v1/workspaces/{name}/restore",
+        status_code=status.HTTP_204_NO_CONTENT,
+        tags=["snapshots"],
+    )
+    def snapshots_restore(
+        name: str,
+        body: SnapshotRequest,
+        _: str = Depends(require_token),
+        settings: ApiSettings = Depends(get_settings),
+        registry: WorkspaceRegistry = Depends(get_registry),
+        storage_backend: SnapshotStorage = Depends(get_snapshot_storage),
+    ) -> None:
+        try:
+            workspace = registry.get(name)
+        except WorkspaceNotFoundError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
+            ) from exc
+        if workspace.status == WorkspaceStatus.RUNNING:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="stop the workspace before restoring (V1 limitation)",
+            )
+        try:
+            restore_workspace(
+                workspace_name=name,
+                tag=body.tag,
+                workspace_root=settings.workspaces_root,
+                storage=storage_backend,
+            )
+        except SnapshotNotFoundError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=f"snapshot '{exc}' not found"
+            ) from exc
 
     # ---- MCP WebSocket bridge ----
 
