@@ -54,6 +54,11 @@ browser = [
     # Phase 2
     "playwright>=1.42",
 ]
+agent = [
+    # ``chompute agent run`` calls Anthropic-compatible Messages APIs
+    # (Chompute LLM proxy by default).
+    "anthropic>=0.40",
+]
 
 [project.scripts]
 chompute = "chompute.cli.main:app"

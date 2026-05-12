@@ -63,6 +63,28 @@ def test_tools_list_includes_shell_and_fs(tmp_path: Path) -> None:
         proc.wait(timeout=3)
 
 
+def test_tools_list_includes_input_schemas(tmp_path: Path) -> None:
+    """Every tool advertises a JSON-schema so LLM clients don't hallucinate args."""
+    proc = _start_server(tmp_path)
+    try:
+        response = _rpc(proc, 20, "tools/list", {})
+        tools = response["result"]["tools"]
+        assert tools, "tools/list returned no tools"
+        for tool in tools:
+            assert "input_schema" in tool, f"missing input_schema for {tool['name']}"
+            schema = tool["input_schema"]
+            assert schema["type"] == "object", f"{tool['name']} schema is not type=object"
+            assert "properties" in schema, f"{tool['name']} schema missing properties"
+            assert "required" in schema, f"{tool['name']} schema missing required"
+
+        by_name = {tool["name"]: tool for tool in tools}
+        assert by_name["shell.exec"]["input_schema"]["required"] == ["cmd"]
+        assert by_name["filesystem.write"]["input_schema"]["required"] == ["path", "content"]
+    finally:
+        proc.terminate()
+        proc.wait(timeout=3)
+
+
 def test_filesystem_write_then_read_round_trip(tmp_path: Path) -> None:
     proc = _start_server(tmp_path)
     try:

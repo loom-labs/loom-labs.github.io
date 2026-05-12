@@ -5,6 +5,7 @@ from __future__ import annotations
 import typer
 
 from chompute import __version__
+from chompute.cli.agent import agent_app
 from chompute.cli.auth import auth_app
 from chompute.cli.billing import show_billing
 from chompute.cli.inspect import inspect_workspace
@@ -19,6 +20,7 @@ app = typer.Typer(
 app.add_typer(auth_app, name="auth")
 app.add_typer(workspace_app, name="workspace")
 app.add_typer(mcp_app, name="mcp")
+app.add_typer(agent_app, name="agent")
 
 
 @app.command("mcp-config")

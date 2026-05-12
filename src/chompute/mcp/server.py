@@ -171,28 +171,232 @@ def server_info(workspace_name: str) -> dict[str, Any]:
     }
 
 
+# Tool name → description + JSON-schema. LLM clients need ``input_schema`` or
+# they hallucinate arguments — see Anthropic's Messages tool-use spec.
+_TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "shell.exec",
+        "description": "Run a shell command in the workspace.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "cmd": {"type": "string", "description": "Shell command to execute."},
+                "cwd": {
+                    "type": "string",
+                    "description": "Working directory relative to the workspace root.",
+                },
+                "env": {
+                    "type": "object",
+                    "description": "Environment variables to overlay on the call.",
+                    "additionalProperties": {"type": "string"},
+                },
+                "timeout": {
+                    "type": "number",
+                    "description": "Seconds before the command is killed.",
+                    "default": 30,
+                },
+            },
+            "required": ["cmd"],
+        },
+    },
+    {
+        "name": "filesystem.read",
+        "description": "Read a file from /workspace.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Workspace-relative file path."},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "filesystem.write",
+        "description": "Write a file under /workspace.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Workspace-relative file path."},
+                "content": {"type": "string", "description": "Full file content to write."},
+            },
+            "required": ["path", "content"],
+        },
+    },
+    {
+        "name": "filesystem.append",
+        "description": "Append to a file under /workspace.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Workspace-relative file path."},
+                "content": {"type": "string", "description": "Text appended to the file."},
+            },
+            "required": ["path", "content"],
+        },
+    },
+    {
+        "name": "filesystem.list",
+        "description": "List a directory under /workspace.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Workspace-relative directory.",
+                    "default": "/",
+                },
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "filesystem.delete",
+        "description": "Delete a file or empty directory.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Workspace-relative path."},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "filesystem.exists",
+        "description": "Check whether a path exists.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Workspace-relative path."},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "memory.set",
+        "description": "Upsert a keyed value.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "key": {"type": "string", "description": "Memory key."},
+                "value": {"type": "string", "description": "Value to store."},
+            },
+            "required": ["key", "value"],
+        },
+    },
+    {
+        "name": "memory.get",
+        "description": "Get a stored value by key.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "key": {"type": "string", "description": "Memory key."},
+            },
+            "required": ["key"],
+        },
+    },
+    {
+        "name": "memory.delete",
+        "description": "Delete a stored value.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "key": {"type": "string", "description": "Memory key."},
+            },
+            "required": ["key"],
+        },
+    },
+    {
+        "name": "memory.keys",
+        "description": "List keys (optional prefix filter).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "prefix": {
+                    "type": "string",
+                    "description": "Only return keys starting with this prefix.",
+                },
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "memory.search",
+        "description": "FTS5 search over stored values.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Full-text search query."},
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of hits to return.",
+                    "default": 10,
+                },
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "browser.goto",
+        "description": "Navigate the persistent Chromium context.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Absolute URL to navigate to."},
+            },
+            "required": ["url"],
+        },
+    },
+    {
+        "name": "browser.text",
+        "description": "Read text content (optional CSS selector).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "selector": {
+                    "type": "string",
+                    "description": "CSS selector; omit for the full page text.",
+                },
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "browser.click",
+        "description": "Click a CSS selector.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "selector": {"type": "string", "description": "CSS selector to click."},
+            },
+            "required": ["selector"],
+        },
+    },
+    {
+        "name": "browser.fill",
+        "description": "Fill an input by CSS selector.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "selector": {"type": "string", "description": "Input selector."},
+                "value": {"type": "string", "description": "Value to type into the input."},
+            },
+            "required": ["selector", "value"],
+        },
+    },
+    {
+        "name": "browser.screenshot",
+        "description": "Capture a base64-encoded PNG.",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+        },
+    },
+]
+
+
 def tools_list() -> dict[str, Any]:
-    return {
-        "tools": [
-            {"name": "shell.exec", "description": "Run a shell command in the workspace."},
-            {"name": "filesystem.read", "description": "Read a file from /workspace."},
-            {"name": "filesystem.write", "description": "Write a file under /workspace."},
-            {"name": "filesystem.append", "description": "Append to a file under /workspace."},
-            {"name": "filesystem.list", "description": "List a directory under /workspace."},
-            {"name": "filesystem.delete", "description": "Delete a file or empty directory."},
-            {"name": "filesystem.exists", "description": "Check whether a path exists."},
-            {"name": "memory.set", "description": "Upsert a keyed value."},
-            {"name": "memory.get", "description": "Get a stored value by key."},
-            {"name": "memory.delete", "description": "Delete a stored value."},
-            {"name": "memory.keys", "description": "List keys (optional prefix filter)."},
-            {"name": "memory.search", "description": "FTS5 search over stored values."},
-            {"name": "browser.goto", "description": "Navigate the persistent Chromium context."},
-            {"name": "browser.text", "description": "Read text content (optional CSS selector)."},
-            {"name": "browser.click", "description": "Click a CSS selector."},
-            {"name": "browser.fill", "description": "Fill an input by CSS selector."},
-            {"name": "browser.screenshot", "description": "Capture a base64-encoded PNG."},
-        ]
-    }
+    return {"tools": list(_TOOL_DEFINITIONS)}
 
 
 def dispatch(
