@@ -6,6 +6,7 @@ import typer
 
 from chompute import __version__
 from chompute.cli.auth import auth_app
+from chompute.cli.billing import show_billing
 from chompute.cli.inspect import inspect_workspace
 from chompute.cli.mcp import mcp_app
 from chompute.cli.workspace import workspace_app
@@ -35,6 +36,12 @@ def mcp_config_shortcut(
 def inspect(name: str = typer.Argument(..., help="Workspace name.")) -> None:
     """Show full workspace state and projected monthly cost."""
     inspect_workspace(name)
+
+
+@app.command("billing")
+def billing() -> None:
+    """Show current-period usage and projected cost across all workspaces."""
+    show_billing()
 
 
 @app.command("version")

@@ -34,6 +34,28 @@ class Workspace(BaseModel):
     pricing: Pricing
     created_at: datetime
     last_active_at: datetime | None = None
+    # Billing meter — see chompute.api.billing.advance_meter.
+    idle_seconds: float = 0.0
+    active_seconds: float = 0.0
+    metered_at: datetime | None = None
+
+
+class WorkspaceUsage(BaseModel):
+    """Per-workspace usage + cost snapshot returned by /v1/billing."""
+
+    name: str
+    status: WorkspaceStatus
+    idle_seconds: float
+    active_seconds: float
+    idle_cost_usd: float
+    active_cost_usd: float
+    total_cost_usd: float
+    projected_monthly_cost_usd: float
+
+
+class BillingPeriodResponse(BaseModel):
+    workspaces: list[WorkspaceUsage]
+    grand_total_usd: float
 
 
 class CreateWorkspaceRequest(BaseModel):

@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketExcepti
 
 from chompute import __version__
 from chompute.api.auth import require_token
+from chompute.api.billing import billing_period
 from chompute.api.config import ApiSettings, get_settings
 from chompute.api.lifecycle import (
     create_workspace,
@@ -18,6 +19,7 @@ from chompute.api.lifecycle import (
     stop_workspace,
 )
 from chompute.api.models import (
+    BillingPeriodResponse,
     CreateWorkspaceRequest,
     HealthResponse,
     LoginRequest,
@@ -268,6 +270,15 @@ def create_app() -> FastAPI:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
+
+    # ---- billing ----
+
+    @app.get("/v1/billing", response_model=BillingPeriodResponse, tags=["billing"])
+    def billing(
+        _: str = Depends(require_token),
+        registry: WorkspaceRegistry = Depends(get_registry),
+    ) -> BillingPeriodResponse:
+        return billing_period(registry.list())
 
     # ---- MCP WebSocket bridge ----
 
