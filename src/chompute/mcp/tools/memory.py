@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 10
 

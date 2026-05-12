@@ -65,9 +65,7 @@ def _registry_for(state_path: Path | None) -> WorkspaceRegistry:
     return _REGISTRY_CACHE[state_path]
 
 
-def _process_manager_for(
-    root: Path, state_path: Path | None = None
-) -> WorkspaceProcessManager:
+def _process_manager_for(root: Path, state_path: Path | None = None) -> WorkspaceProcessManager:
     global _PROCESS_MANAGER
     if _PROCESS_MANAGER is None or _PROCESS_MANAGER._root != root:
 

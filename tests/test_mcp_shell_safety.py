@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from chompute.mcp.tools.shell import CWD_OUTSIDE_WORKSPACE_EXIT_CODE, ShellTool

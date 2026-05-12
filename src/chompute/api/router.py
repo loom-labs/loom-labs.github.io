@@ -45,7 +45,5 @@ def assign_node(
         )
     # Pick the most recently heartbeated node — proxies for "least likely to vanish".
     node = max(candidates, key=lambda n: n.last_heartbeat_at)
-    endpoint = (
-        f"{public_scheme}://{public_host}:{public_port}/v1/workspaces/{workspace_name}/mcp"
-    )
+    endpoint = f"{public_scheme}://{public_host}:{public_port}/v1/workspaces/{workspace_name}/mcp"
     return NodeAssignment(node_id=node.id, mcp_endpoint=endpoint)

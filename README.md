@@ -26,16 +26,21 @@ That's the wedge. Mac mini idle economics + persistent state + MCP-native execut
 ```bash
 # 1. provision a workspace on a named Mac mini
 $ chompute workspace create research-agent --region local
-✓ Workspace 'research-agent' created (id: ws_a1b2c3)
-  Node:        mm-local-01 (Apple M-series · 16 GB RAM)
-  Region:      local
-  MCP endpoint: ws://127.0.0.1:8765/ws/research-agent
-  Tools:       shell · filesystem · browser · memory
-  Pricing:     $0.03/hr idle · $0.08/hr active · ~$25/mo typical
+✓ workspace research-agent created
+╭─ ✦ workspace research-agent ──────────────────────────────────╮
+│ id            ws_a1b2c3d4                                     │
+│ status        ● running                                       │
+│ node          mm-local-01                                     │
+│ region        local                                           │
+│ mcp endpoint  ws://127.0.0.1:8000/v1/workspaces/research-agent/mcp │
+│ tools         shell · filesystem · browser · memory           │
+│ pricing       $0.03/hr idle · $0.08/hr active                 │
+│ egress        unrestricted (default)                          │
+╰───────────────────────────────────────────────────────────────╯
 
 # 2. wire it into Claude Code
-$ chompute mcp-config research-agent --client claude-code
-✓ Wrote ~/.config/claude-code/mcp-servers/research-agent.json
+$ chompute mcp config research-agent --client claude-code
+✓ wrote MCP config for research-agent to ~/.config/claude-code/mcp-servers.json
 
 # 3. drive it from Claude Code
 > Find the top 5 papers on agent runtimes from arxiv this week.
@@ -48,10 +53,14 @@ $ chompute mcp-config research-agent --client claude-code
 
 # 5. next day, reconnect from anywhere
 $ chompute workspace list
-  research-agent  running  mm-local-01  local  18h 22m
+ name             status      node          region   id
+ research-agent   ● running   mm-local-01   local    ws_a1b2c3d4
 
 > Continue. Any new papers I haven't read yet?
 ```
+
+Full walkthrough (with a Python smoke client that doesn't need Claude Code):
+[examples/research-agent/README.md](examples/research-agent/README.md).
 
 ---
 

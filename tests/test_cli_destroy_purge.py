@@ -31,7 +31,9 @@ def purge_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple
 def _bootstrap(runner: CliRunner, port: int, name: str) -> None:
     """Authenticate, register a node, and create+start ``name``. Asserts each step."""
     api_url = f"http://127.0.0.1:{port}"
-    login = runner.invoke(cli_app, ["auth", "login", "--api-url", api_url, "--token", "purge-token"])
+    login = runner.invoke(
+        cli_app, ["auth", "login", "--api-url", api_url, "--token", "purge-token"]
+    )
     assert login.exit_code == 0, login.output
     httpx.post(
         f"{api_url}/v1/nodes/register",

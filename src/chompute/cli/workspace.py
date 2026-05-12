@@ -13,9 +13,12 @@ from chompute.cli.client import ApiClient, ApiError
 from chompute.cli.render import (
     console,
     error,
+    info,
     render_workspace_summary,
     render_workspace_table,
+    success,
 )
+from chompute.cli.theme import status_badge
 
 workspace_app = typer.Typer(help="Manage agent workspaces.", no_args_is_help=True)
 
@@ -31,7 +34,7 @@ def _default_workspaces_root() -> Path:
 def _client() -> ApiClient:
     cfg = cli_config.load()
     if not cfg.is_authenticated:
-        error("not authenticated — run `chompute auth login`")
+        error("not authenticated — run [chompute.brand]chompute auth login[/chompute.brand]")
         raise typer.Exit(code=1)
     return ApiClient(cfg)
 
@@ -47,19 +50,26 @@ def create(
         "Empty list = unrestricted.",
     ),
 ) -> None:
+    """Provision a new workspace on the next available node."""
     client = _client()
-    try:
-        workspace = client.create_workspace(
-            name=name, region=region, egress_allowlist=list(allow) if allow else None
-        )
-    except ApiError as exc:
-        error(str(exc))
-        raise typer.Exit(code=1) from exc
+    with console.status(
+        f"[chompute.brand]allocating workspace[/chompute.brand] [bold]{name}[/bold]",
+        spinner="dots",
+    ):
+        try:
+            workspace = client.create_workspace(
+                name=name, region=region, egress_allowlist=list(allow) if allow else None
+            )
+        except ApiError as exc:
+            error(str(exc))
+            raise typer.Exit(code=1) from exc
+    success(f"workspace [bold]{workspace.name}[/bold] created")
     render_workspace_summary(workspace)
 
 
 @workspace_app.command("list")
 def list_workspaces() -> None:
+    """List every workspace under this account."""
     client = _client()
     try:
         workspaces = client.list_workspaces()
@@ -71,24 +81,34 @@ def list_workspaces() -> None:
 
 @workspace_app.command("start")
 def start(name: str) -> None:
+    """Start a stopped workspace (spawns the MCP subprocess)."""
     client = _client()
-    try:
-        workspace = client.start_workspace(name)
-    except ApiError as exc:
-        error(str(exc))
-        raise typer.Exit(code=1) from exc
-    console.print(f"✓ workspace [bold]{name}[/bold] is now {workspace.status.value}")
+    with console.status(
+        f"[chompute.brand]starting workspace[/chompute.brand] [bold]{name}[/bold]",
+        spinner="dots",
+    ):
+        try:
+            workspace = client.start_workspace(name)
+        except ApiError as exc:
+            error(str(exc))
+            raise typer.Exit(code=1) from exc
+    success(f"workspace [bold]{name}[/bold] is now {status_badge(workspace.status.value)}")
 
 
 @workspace_app.command("stop")
 def stop(name: str) -> None:
+    """Stop a running workspace (terminates the MCP subprocess)."""
     client = _client()
-    try:
-        workspace = client.stop_workspace(name)
-    except ApiError as exc:
-        error(str(exc))
-        raise typer.Exit(code=1) from exc
-    console.print(f"✓ workspace [bold]{name}[/bold] is now {workspace.status.value}")
+    with console.status(
+        f"[chompute.brand]stopping workspace[/chompute.brand] [bold]{name}[/bold]",
+        spinner="dots",
+    ):
+        try:
+            workspace = client.stop_workspace(name)
+        except ApiError as exc:
+            error(str(exc))
+            raise typer.Exit(code=1) from exc
+    success(f"workspace [bold]{name}[/bold] is now {status_badge(workspace.status.value)}")
 
 
 @workspace_app.command("snapshot")
@@ -98,14 +118,20 @@ def snapshot(
 ) -> None:
     """Snapshot a stopped workspace's disk + memory.db."""
     client = _client()
-    try:
-        snap = client.snapshot_workspace(name, tag)
-    except ApiError as exc:
-        error(str(exc))
-        raise typer.Exit(code=1) from exc
-    console.print(
-        f"✓ snapshot [bold]{tag}[/bold] of {snap.workspace_name} "
-        f"({snap.size_bytes / 1024:.1f} KB, sha256={snap.sha256[:12]}...)"
+    with console.status(
+        f"[chompute.brand]snapshotting[/chompute.brand] [bold]{name}[/bold] → "
+        f"[chompute.path]{tag}[/chompute.path]",
+        spinner="dots",
+    ):
+        try:
+            snap = client.snapshot_workspace(name, tag)
+        except ApiError as exc:
+            error(str(exc))
+            raise typer.Exit(code=1) from exc
+    success(
+        f"snapshot [bold]{tag}[/bold] of {snap.workspace_name} — "
+        f"[chompute.metric]{snap.size_bytes / 1024:.1f} KB[/chompute.metric] "
+        f"[chompute.dim](sha256={snap.sha256[:12]}…)[/chompute.dim]"
     )
 
 
@@ -119,10 +145,10 @@ def list_snapshots_cmd(name: str = typer.Argument(..., help="Workspace name.")) 
         error(str(exc))
         raise typer.Exit(code=1) from exc
     if not tags:
-        console.print(f"[dim]no snapshots yet for {name}[/dim]")
+        info(f"no snapshots yet for [bold]{name}[/bold]")
         return
     for tag in tags:
-        console.print(tag)
+        console.print(f"  [chompute.path]{tag}[/chompute.path]")
 
 
 @workspace_app.command("restore")
@@ -132,12 +158,17 @@ def restore(
 ) -> None:
     """Restore a snapshot over the workspace's disk + memory.db."""
     client = _client()
-    try:
-        client.restore_workspace(name, tag)
-    except ApiError as exc:
-        error(str(exc))
-        raise typer.Exit(code=1) from exc
-    console.print(f"✓ restored [bold]{name}[/bold] from snapshot '{tag}'")
+    with console.status(
+        f"[chompute.brand]restoring[/chompute.brand] [bold]{name}[/bold] from "
+        f"[chompute.path]{tag}[/chompute.path]",
+        spinner="dots",
+    ):
+        try:
+            client.restore_workspace(name, tag)
+        except ApiError as exc:
+            error(str(exc))
+            raise typer.Exit(code=1) from exc
+    success(f"restored [bold]{name}[/bold] from snapshot [chompute.path]{tag}[/chompute.path]")
 
 
 @workspace_app.command("destroy")
@@ -150,6 +181,7 @@ def destroy(
         help="Also remove the workspace's on-disk directory (irreversible).",
     ),
 ) -> None:
+    """Tear down a workspace. ``--purge`` also removes its on-disk state."""
     if not yes and not typer.confirm(f"destroy workspace '{name}'?"):
         raise typer.Exit(code=1)
     if (
@@ -170,14 +202,17 @@ def destroy(
     if purge:
         if workspace_dir.exists():
             shutil.rmtree(workspace_dir)
-            console.print(f"✓ destroyed [bold]{name}[/bold] and purged {workspace_dir}")
+            success(
+                f"destroyed [bold]{name}[/bold] and purged "
+                f"[chompute.path]{workspace_dir}[/chompute.path]"
+            )
         else:
-            console.print(f"✓ destroyed [bold]{name}[/bold] (no on-disk dir to purge)")
+            success(f"destroyed [bold]{name}[/bold] [chompute.dim](no on-disk dir)[/chompute.dim]")
         return
 
-    console.print(f"✓ destroyed [bold]{name}[/bold]")
+    success(f"destroyed [bold]{name}[/bold]")
     if workspace_dir.exists():
-        console.print(
-            f"  [dim]on-disk state remains at {workspace_dir} "
-            f"— rerun with --purge or `rm -rf` it manually[/dim]"
+        info(
+            f"on-disk state remains at [chompute.path]{workspace_dir}[/chompute.path] — "
+            f"rerun with [chompute.brand]--purge[/chompute.brand] or rm -rf it"
         )

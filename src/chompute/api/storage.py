@@ -72,9 +72,7 @@ class WorkspaceRegistry:
             return
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"workspaces": [w.model_dump(mode="json") for w in self._workspaces.values()]}
-        self._state_path.write_text(
-            json.dumps(payload, indent=2, default=str), encoding="utf-8"
-        )
+        self._state_path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
 
     def list(self) -> list[Workspace]:
         with self._lock:

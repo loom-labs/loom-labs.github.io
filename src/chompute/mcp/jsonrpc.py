@@ -76,9 +76,7 @@ def read_requests(stream: TextIO | None = None) -> Iterator[Request]:
         yield Request(id=payload.get("id"), method=method, params=params)
 
 
-def write_result(
-    request_id: int | str | None, result: Any, stream: TextIO | None = None
-) -> None:
+def write_result(request_id: int | str | None, result: Any, stream: TextIO | None = None) -> None:
     """Write a successful JSON-RPC response."""
     if request_id is None:
         return  # notification, no response
