@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+from pathlib import Path
+
 import typer
 
 from chompute.cli import config as cli_config
@@ -14,6 +18,14 @@ from chompute.cli.render import (
 )
 
 workspace_app = typer.Typer(help="Manage agent workspaces.", no_args_is_help=True)
+
+
+def _default_workspaces_root() -> Path:
+    """Mirror the API's default — used by ``--purge`` to find the on-disk dir."""
+    env = os.environ.get("CHOMPUTE_API_WORKSPACES_ROOT")
+    if env:
+        return Path(env)
+    return Path.home() / ".chompute" / "workspaces"
 
 
 def _client() -> ApiClient:
@@ -75,13 +87,40 @@ def stop(name: str) -> None:
 def destroy(
     name: str,
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt."),
+    purge: bool = typer.Option(
+        False,
+        "--purge",
+        help="Also remove the workspace's on-disk directory (irreversible).",
+    ),
 ) -> None:
     if not yes and not typer.confirm(f"destroy workspace '{name}'?"):
         raise typer.Exit(code=1)
+    if (
+        purge
+        and not yes
+        and not typer.confirm(f"--purge will rm -rf the on-disk dir for '{name}'. continue?")
+    ):
+        raise typer.Exit(code=1)
+
     client = _client()
     try:
         client.destroy_workspace(name)
     except ApiError as exc:
         error(str(exc))
         raise typer.Exit(code=1) from exc
+
+    workspace_dir = _default_workspaces_root() / name
+    if purge:
+        if workspace_dir.exists():
+            shutil.rmtree(workspace_dir)
+            console.print(f"✓ destroyed [bold]{name}[/bold] and purged {workspace_dir}")
+        else:
+            console.print(f"✓ destroyed [bold]{name}[/bold] (no on-disk dir to purge)")
+        return
+
     console.print(f"✓ destroyed [bold]{name}[/bold]")
+    if workspace_dir.exists():
+        console.print(
+            f"  [dim]on-disk state remains at {workspace_dir} "
+            f"— rerun with --purge or `rm -rf` it manually[/dim]"
+        )
