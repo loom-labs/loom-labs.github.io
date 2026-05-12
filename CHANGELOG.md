@@ -32,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Fixed
+- `chompute mcp config <ws> --client claude-code` now writes a project-scoped
+  entry into `~/.claude.json` under `projects.<cwd>.mcpServers["chompute-<ws>"]`
+  (the shape `claude mcp add` produces with default `local` scope), so
+  Claude Code 2.x actually picks the registration up. The previous
+  destination (`~/.config/claude-code/mcp-servers.json`) is not a path any
+  released Claude Code version reads. Also: refuses to run when
+  `sys.executable` can't `import chompute`, so invoking outside the
+  chompute venv no longer silently produces a broken entry. New
+  `--project-dir` flag scopes the entry under a directory other than `cwd`.
 - Claude Code → bridge → workspace path: bridge no longer drops the
   `initialize` frame on stdin. Replaced the async `loop.run_in_executor` +
   `sys.stdin.readline` pump with a synchronous loop that reads from

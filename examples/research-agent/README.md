@@ -70,8 +70,12 @@ It exercises `shell.exec`, `filesystem.{write,read,list}`, and `memory.{set,sear
 
 ## Hook up Claude Code
 
+Run from this project's directory with the chompute venv active — the entry is project-scoped:
+
 ```bash
 chompute mcp config research-agent --client claude-code
+# verify
+claude --mcp-debug mcp list
 ```
 
 Then in Claude Code:

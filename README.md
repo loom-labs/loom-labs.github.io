@@ -44,9 +44,9 @@ $ chompute workspace create research-agent --region local
 │ egress        unrestricted (default)                          │
 ╰───────────────────────────────────────────────────────────────╯
 
-# 2. wire it into Claude Code
+# 2. wire it into Claude Code (project-scoped entry in ~/.claude.json)
 $ chompute mcp config research-agent --client claude-code
-✓ wrote MCP config for research-agent to ~/.config/claude-code/mcp-servers.json
+✓ wrote MCP server chompute-research-agent for project /Users/you/projects/chompute-workspaces
 
 # 3. drive it from Claude Code
 > Find the top 5 papers on agent runtimes from arxiv this week.
