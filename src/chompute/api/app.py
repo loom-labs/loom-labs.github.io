@@ -203,7 +203,7 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
         if settings.owns_workspaces:
-            await manager.start(name)
+            manager.start(name)
             workspace = report_status(name=name, status=WorkspaceStatus.RUNNING, registry=registry)
         return workspace
 
@@ -226,7 +226,7 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
         if settings.owns_workspaces:
-            await manager.stop(name)
+            manager.stop(name)
             workspace = report_status(name=name, status=WorkspaceStatus.STOPPED, registry=registry)
         return workspace
 
@@ -235,7 +235,7 @@ def create_app() -> FastAPI:
         status_code=status.HTTP_204_NO_CONTENT,
         tags=["workspaces"],
     )
-    async def workspaces_destroy(
+    def workspaces_destroy(
         name: str,
         _: str = Depends(require_token),
         settings: ApiSettings = Depends(get_settings),
@@ -243,7 +243,7 @@ def create_app() -> FastAPI:
         manager: WorkspaceProcessManager = Depends(get_process_manager),
     ) -> None:
         if settings.owns_workspaces and manager.is_running(name):
-            await manager.stop(name)
+            manager.stop(name)
         try:
             destroy_workspace(name=name, registry=registry)
         except WorkspaceNotFoundError as exc:
