@@ -102,10 +102,49 @@ def _ws_url_for(api_url: str, name: str) -> str:
     return f"{base}/v1/workspaces/{name}/mcp"
 
 
+# JSON-RPC internal error code used when the bridge cannot reach the API.
+_INTERNAL_ERROR = -32603
+
+
+def _emit_jsonrpc_error(message: str) -> None:
+    """Write a JSON-RPC error response to stdout AND a human line to stderr.
+
+    Background: MCP stdio clients (e.g. Claude Code) read responses from the
+    bridge's stdout and surface them in their UI. If the bridge dies with a
+    Python traceback on stderr (the old behavior), the client just sees
+    "Failed to connect" with no useful detail. Emitting a structured error
+    on stdout means the client can show the real reason — and the matching
+    stderr line surfaces it under ``claude --mcp-debug mcp list`` even when
+    the stdout path is dropped.
+
+    The response carries ``id: null`` per JSON-RPC 2.0 because the bridge
+    failed before it could associate the error with any client request id.
+    """
+    payload = {
+        "jsonrpc": "2.0",
+        "id": None,
+        "error": {"code": _INTERNAL_ERROR, "message": message},
+    }
+    sys.stdout.write(json.dumps(payload) + "\n")
+    sys.stdout.flush()
+    print(f"chompute mcp connect: {message}", file=sys.stderr)
+
+
 async def _run_bridge(url: str, token: str) -> None:
+    """Bridge stdio to the workspace MCP WebSocket.
+
+    On connection failure (api down, workspace stopped, bad token) emit a
+    structured JSON-RPC error rather than dying with a stderr-only traceback.
+    """
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    async with websockets.connect(url, additional_headers=headers) as ws:
-        await asyncio.gather(_stdin_to_ws(ws), _ws_to_stdout(ws))
+    try:
+        async with websockets.connect(url, additional_headers=headers) as ws:
+            await asyncio.gather(_stdin_to_ws(ws), _ws_to_stdout(ws))
+    except (OSError, websockets.WebSocketException) as exc:
+        _emit_jsonrpc_error(
+            f"cannot reach workspace at {url}: {exc}. "
+            f"Confirm `chompute-api` is running and the workspace is started."
+        )
 
 
 async def _stdin_to_ws(ws: Any) -> None:

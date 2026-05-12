@@ -156,7 +156,13 @@ def build_handlers(
 
 def server_info(workspace_name: str) -> dict[str, Any]:
     return {
-        "protocolVersion": "0.1.0",
+        # MCP uses date-based protocol versioning. The "0.1.0" we used before
+        # was our package version misplaced into this slot; clients that
+        # validate the field (Claude Code as of v2.1.87 advertises
+        # ``2025-11-25`` in its initialize) would silently downgrade or
+        # reject. ``2024-11-05`` is the first stable MCP revision and the
+        # widest-compatible value to negotiate from.
+        "protocolVersion": "2024-11-05",
         "serverInfo": {
             "name": f"chompute:{workspace_name}",
             "version": __version__,
