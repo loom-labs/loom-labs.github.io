@@ -16,6 +16,7 @@ from chompute.api.models import (
     WorkspaceStatus,
     utcnow,
 )
+from chompute.api.node_registry import NodeRegistry
 from chompute.api.router import assign_node
 from chompute.api.storage import WorkspaceRegistry
 
@@ -25,7 +26,11 @@ def _new_workspace_id() -> str:
 
 
 def create_workspace(
-    *, request: CreateWorkspaceRequest, settings: ApiSettings, registry: WorkspaceRegistry
+    *,
+    request: CreateWorkspaceRequest,
+    settings: ApiSettings,
+    registry: WorkspaceRegistry,
+    node_registry: NodeRegistry,
 ) -> Workspace:
     """Allocate a workspace on a node, persist it, return the record."""
     region = request.region or settings.default_region
@@ -34,6 +39,7 @@ def create_workspace(
         region=region,
         api_host=settings.host,
         api_port=settings.port,
+        node_registry=node_registry,
     )
     workspace = Workspace(
         id=_new_workspace_id(),
@@ -52,18 +58,27 @@ def create_workspace(
 
 
 def start_workspace(*, name: str, registry: WorkspaceRegistry) -> Workspace:
+    """Set the desired status to ``starting`` — the node agent reconciles the rest."""
     workspace = registry.get(name)
     updated = workspace.model_copy(
-        update={"status": WorkspaceStatus.RUNNING, "last_active_at": utcnow()}
+        update={"status": WorkspaceStatus.STARTING, "last_active_at": utcnow()}
     )
     return registry.replace(updated)
 
 
 def stop_workspace(*, name: str, registry: WorkspaceRegistry) -> Workspace:
+    """Set the desired status to ``stopping`` — the node agent kills the MCP subprocess."""
     workspace = registry.get(name)
-    updated = workspace.model_copy(update={"status": WorkspaceStatus.STOPPED})
+    updated = workspace.model_copy(update={"status": WorkspaceStatus.STOPPING})
     return registry.replace(updated)
 
 
 def destroy_workspace(*, name: str, registry: WorkspaceRegistry) -> None:
     registry.remove(name)
+
+
+def report_status(*, name: str, status: WorkspaceStatus, registry: WorkspaceRegistry) -> Workspace:
+    """Internal: the node agent reports observed status back to the API."""
+    workspace = registry.get(name)
+    updated = workspace.model_copy(update={"status": status})
+    return registry.replace(updated)

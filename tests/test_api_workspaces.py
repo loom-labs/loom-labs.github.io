@@ -31,6 +31,14 @@ def auth() -> dict[str, str]:
     return {"Authorization": "Bearer test-token"}
 
 
+def _register_local_node(client: TestClient, auth: dict[str, str], node_id: str = "mm-local-01"):
+    return client.post(
+        "/v1/nodes/register",
+        json={"id": node_id, "region": "local"},
+        headers=auth,
+    )
+
+
 def test_healthz_is_open(client: TestClient) -> None:
     response = client.get("/healthz")
     assert response.status_code == 200
@@ -50,7 +58,28 @@ def test_workspaces_require_auth(client: TestClient) -> None:
     assert response.status_code == 401
 
 
+def test_create_without_node_returns_503(client: TestClient, auth: dict[str, str]) -> None:
+    response = client.post(
+        "/v1/workspaces", json={"name": "lonely", "region": "local"}, headers=auth
+    )
+    assert response.status_code == 503
+
+
+def test_node_registration_and_heartbeat(client: TestClient, auth: dict[str, str]) -> None:
+    registered = _register_local_node(client, auth)
+    assert registered.status_code == 201, registered.text
+    body = registered.json()
+    assert body["id"] == "mm-local-01"
+
+    heartbeat = client.post("/v1/nodes/mm-local-01/heartbeat", headers=auth)
+    assert heartbeat.status_code == 200
+
+    listed = client.get("/v1/nodes", headers=auth).json()
+    assert len(listed["nodes"]) == 1
+
+
 def test_create_then_list_workspace(client: TestClient, auth: dict[str, str]) -> None:
+    _register_local_node(client, auth)
     payload = {"name": "research-agent", "region": "local"}
     create = client.post("/v1/workspaces", json=payload, headers=auth)
     assert create.status_code == 201, create.text
@@ -66,20 +95,30 @@ def test_create_then_list_workspace(client: TestClient, auth: dict[str, str]) ->
 
 
 def test_duplicate_create_is_conflict(client: TestClient, auth: dict[str, str]) -> None:
+    _register_local_node(client, auth)
     payload = {"name": "dup", "region": "local"}
     assert client.post("/v1/workspaces", json=payload, headers=auth).status_code == 201
     assert client.post("/v1/workspaces", json=payload, headers=auth).status_code == 409
 
 
 def test_lifecycle_transitions(client: TestClient, auth: dict[str, str]) -> None:
+    _register_local_node(client, auth)
     payload = {"name": "lifecycle", "region": "local"}
     client.post("/v1/workspaces", json=payload, headers=auth)
 
     started = client.post("/v1/workspaces/lifecycle/start", headers=auth).json()
-    assert started["status"] == "running"
+    assert started["status"] == "starting"
+
+    # Node agent reports back "running" via the internal endpoint.
+    reported = client.post(
+        "/v1/internal/workspaces/lifecycle/status",
+        json={"status": "running"},
+        headers=auth,
+    ).json()
+    assert reported["status"] == "running"
 
     stopped = client.post("/v1/workspaces/lifecycle/stop", headers=auth).json()
-    assert stopped["status"] == "stopped"
+    assert stopped["status"] == "stopping"
 
     destroyed = client.delete("/v1/workspaces/lifecycle", headers=auth)
     assert destroyed.status_code == 204
@@ -89,5 +128,11 @@ def test_lifecycle_transitions(client: TestClient, auth: dict[str, str]) -> None
 
 
 def test_invalid_name_rejected(client: TestClient, auth: dict[str, str]) -> None:
+    _register_local_node(client, auth)
     response = client.post("/v1/workspaces", json={"name": "Bad Name!"}, headers=auth)
     assert response.status_code == 422
+
+
+def test_heartbeat_for_unknown_node_404(client: TestClient, auth: dict[str, str]) -> None:
+    response = client.post("/v1/nodes/ghost/heartbeat", headers=auth)
+    assert response.status_code == 404

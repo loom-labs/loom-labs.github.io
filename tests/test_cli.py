@@ -59,6 +59,14 @@ def test_full_workspace_flow(cli_env: int) -> None:
     assert login.exit_code == 0, login.output
     assert "logged in" in login.output
 
+    # Stand in for the node agent: register a node so workspace create has somewhere to land.
+    httpx.post(
+        f"{api_url}/v1/nodes/register",
+        json={"id": "mm-local-01", "region": "local"},
+        headers={"Authorization": "Bearer ci-token"},
+        timeout=2.0,
+    ).raise_for_status()
+
     create = runner.invoke(cli_app, ["workspace", "create", "demo", "--region", "local"])
     assert create.exit_code == 0, create.output
     assert "demo" in create.output
@@ -69,7 +77,7 @@ def test_full_workspace_flow(cli_env: int) -> None:
 
     start = runner.invoke(cli_app, ["workspace", "start", "demo"])
     assert start.exit_code == 0
-    assert "running" in start.output
+    assert "starting" in start.output
 
     inspect = runner.invoke(cli_app, ["inspect", "demo"])
     assert inspect.exit_code == 0

@@ -58,6 +58,32 @@ class HealthResponse(BaseModel):
     version: str
 
 
+class Node(BaseModel):
+    """A registered Mac mini host in the fleet."""
+
+    id: str
+    region: str
+    chip: str = "apple-silicon"
+    registered_at: datetime
+    last_heartbeat_at: datetime
+
+
+class NodeRegistrationRequest(BaseModel):
+    id: str
+    region: str
+    chip: str = "apple-silicon"
+
+
+class NodeListResponse(BaseModel):
+    nodes: list[Node]
+
+
+class WorkspaceStatusUpdate(BaseModel):
+    """Internal: node agent reports observed workspace state back to the API."""
+
+    status: WorkspaceStatus
+
+
 def utcnow() -> datetime:
     """Timezone-aware UTC ``now`` — keeps timestamps comparable across hosts."""
     return datetime.now(tz=UTC)
