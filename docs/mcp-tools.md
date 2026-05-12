@@ -25,9 +25,9 @@ Rooted at `/workspace`. Path traversal outside the root is rejected.
 
 `FileEntry` is `{ name, is_dir, size, modified_at }`.
 
-## `browser` (Phase 2)
+## `browser`
 
-Per-workspace persistent Chromium context. Cookies and localStorage survive snapshots.
+Per-workspace persistent Chromium context. Cookies and localStorage live under `<workspace>/disk/.chompute-browser/` so they survive snapshots and stop/start. Requires the `[browser]` extra (`pip install '.[browser]'` + `playwright install chromium`). When Playwright isn't installed the methods are listed by `tools/list` but calling them returns a clear JSON-RPC error.
 
 | Method | Signature |
 |---|---|

@@ -22,6 +22,7 @@ from typing import Any
 from chompute import __version__
 from chompute.mcp import jsonrpc
 from chompute.mcp.egress import EgressPolicy, parse_env
+from chompute.mcp.tools.browser import BrowserNotInstalledError, BrowserTool
 from chompute.mcp.tools.filesystem import (
     FilesystemTool,
     FileTooLargeError,
@@ -100,6 +101,28 @@ def build_handlers(
         limit = int(p.get("limit", 10))
         return [h.to_dict() for h in memory.search(query, limit=limit)]
 
+    browser = BrowserTool(workspace_dir, egress_policy=egress_policy)
+
+    def browser_goto(p: dict[str, Any]) -> Any:
+        return browser.goto(_require_str(p, "url")).to_dict()
+
+    def browser_text(p: dict[str, Any]) -> Any:
+        selector = p.get("selector")
+        if selector is not None and not isinstance(selector, str):
+            raise jsonrpc.JsonRpcError(jsonrpc.INVALID_PARAMS, "'selector' must be a string")
+        return browser.text(selector)
+
+    def browser_click(p: dict[str, Any]) -> Any:
+        browser.click(_require_str(p, "selector"))
+        return {"ok": True}
+
+    def browser_fill(p: dict[str, Any]) -> Any:
+        browser.fill(_require_str(p, "selector"), _require_str(p, "value"))
+        return {"ok": True}
+
+    def browser_screenshot(_p: dict[str, Any]) -> Any:
+        return {"png_base64": browser.screenshot()}
+
     return {
         "shell.exec": shell_exec,
         "filesystem.read": fs_read,
@@ -113,6 +136,11 @@ def build_handlers(
         "memory.delete": memory_delete,
         "memory.keys": memory_keys,
         "memory.search": memory_search,
+        "browser.goto": browser_goto,
+        "browser.text": browser_text,
+        "browser.click": browser_click,
+        "browser.fill": browser_fill,
+        "browser.screenshot": browser_screenshot,
     }
 
 
@@ -142,6 +170,11 @@ def tools_list() -> dict[str, Any]:
             {"name": "memory.delete", "description": "Delete a stored value."},
             {"name": "memory.keys", "description": "List keys (optional prefix filter)."},
             {"name": "memory.search", "description": "FTS5 search over stored values."},
+            {"name": "browser.goto", "description": "Navigate the persistent Chromium context."},
+            {"name": "browser.text", "description": "Read text content (optional CSS selector)."},
+            {"name": "browser.click", "description": "Click a CSS selector."},
+            {"name": "browser.fill", "description": "Fill an input by CSS selector."},
+            {"name": "browser.screenshot", "description": "Capture a base64-encoded PNG."},
         ]
     }
 
@@ -164,6 +197,10 @@ def dispatch(
         try:
             return {"content": handlers[name](arguments), "isError": False}
         except (PathTraversalError, FileTooLargeError, FileNotFoundError, IsADirectoryError) as exc:
+            raise jsonrpc.JsonRpcError(jsonrpc.INVALID_PARAMS, str(exc)) from exc
+        except BrowserNotInstalledError as exc:
+            raise jsonrpc.JsonRpcError(jsonrpc.INTERNAL_ERROR, str(exc)) from exc
+        except PermissionError as exc:
             raise jsonrpc.JsonRpcError(jsonrpc.INVALID_PARAMS, str(exc)) from exc
         except jsonrpc.JsonRpcError:
             raise
