@@ -48,7 +48,7 @@
     <text font-family="ui-sans-serif, -apple-system, 'SF Pro Display', Inter, sans-serif" font-weight="700" font-size="64" fill="#f8fafc" letter-spacing="-1">chompute<tspan fill="#5b8def">-</tspan><tspan fill="#5b8def">workspaces</tspan></text>
     <text y="46" font-family="ui-sans-serif, -apple-system, 'SF Pro Display', Inter, sans-serif" font-weight="500" font-size="22" fill="#cbd5e1">always-on AI agents on Apple Silicon</text>
     <g transform="translate(0, 78)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#94a3b8">
-      <text>● persistent workspaces &nbsp; ● mcp-native &nbsp; ● data-resident</text>
+      <text>● persistent workspaces &#160; ● mcp-native &#160; ● data-resident</text>
     </g>
   </g>
 
