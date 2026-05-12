@@ -46,6 +46,6 @@ def test_remove_existing() -> None:
     registry = NodeRegistry()
     registry.register(NodeRegistrationRequest(id="mm-1", region="local"))
     registry.remove("mm-1")
-    assert registry.list() == []
+    assert registry.all() == []
     with pytest.raises(NodeNotFoundError):
         registry.remove("mm-1")

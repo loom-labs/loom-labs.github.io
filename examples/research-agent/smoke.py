@@ -20,9 +20,7 @@ TOKEN = "dev-local-token"
 
 def call(ws, request_id: int, method: str, params: dict | None = None) -> dict:
     ws.send(
-        json.dumps(
-            {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}}
-        )
+        json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
     )
     return json.loads(ws.recv())
 
@@ -46,7 +44,9 @@ def main() -> int:
                 "arguments": {"path": "notes.md", "content": "# research\n"},
             },
         )
-        read = call(ws, 4, "tools/call", {"name": "filesystem.read", "arguments": {"path": "notes.md"}})
+        read = call(
+            ws, 4, "tools/call", {"name": "filesystem.read", "arguments": {"path": "notes.md"}}
+        )
         print(f"  read back: {read['result']['content']!r}")
 
         print("\nshell.exec")

@@ -1,11 +1,17 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="chompute-workspaces — always-on AI agents on Apple Silicon" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Saharsh1005/chompute-workspaces/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Saharsh1005/chompute-workspaces/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
+  <a href="https://www.python.org/downloads/"><img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11+-blue.svg"></a>
+  <a href="#status"><img alt="Status: prototype" src="https://img.shields.io/badge/status-prototype-orange.svg"></a>
+</p>
+
 # chompute-workspaces
 
 > **Always-on AI agents on Apple Silicon.** Your agent gets a home, not a session.
-
-[![CI](https://github.com/Saharsh1005/chompute-workspaces/actions/workflows/ci.yml/badge.svg)](https://github.com/Saharsh1005/chompute-workspaces/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Status: prototype](https://img.shields.io/badge/status-prototype-orange.svg)](#status)
 
 Chompute Workspaces is the runtime for **persistent AI agents** running on a Chompute Mac mini. Each workspace is a long-lived home for one agent — filesystem, memory, browser, shell — exposed over **MCP** so any agent framework (Claude Code, Cursor, LangGraph, OpenHands) can drive it.
 
@@ -66,28 +72,11 @@ Full walkthrough (with a Python smoke client that doesn't need Claude Code):
 
 ## Architecture
 
-```
-┌────── User device (anywhere) ──────┐
-│   Claude Code (MCP client) ── chompute CLI    │
-└──────────┬─────────────────────────┬──────────┘
-           │ WSS (MCP)               │ HTTPS (API)
-           ▼                         ▼
-┌──────────── Chompute control plane ────────────┐
-│   API gateway ──▶ Workspace router             │
-│         │                                       │
-│         ▼                                       │
-│   ┌─── Mac mini fleet ─────────────────────┐   │
-│   │   node-agent ──▶ MCP server per ws     │   │
-│   │     shell · fs · browser · memory      │   │
-│   │     /chompute/workspaces/<id>/         │   │
-│   └────────────────────────────────────────┘   │
-│                  │                              │
-│                  ▼                              │
-│   Object storage (snapshots, replicated)        │
-└─────────────────────────────────────────────────┘
-```
+<p align="center">
+  <img src="docs/architecture-diagram.svg" alt="chompute-workspaces architecture: client → API gateway + workspace router → Mac mini fleet, with object storage for snapshots" width="100%">
+</p>
 
-See [docs/architecture.md](docs/architecture.md) for the full design.
+See [docs/architecture.md](docs/architecture.md) for the full write-up and the open questions that gate V1 (substrate choice, node packing density, transport).
 
 ---
 
@@ -138,23 +127,42 @@ chompute-workspaces/
 
 ## Roadmap
 
-V1 (this prototype):
+**V1 (this prototype — shipped)**
 
-- [x] Repo scaffold + CI
-- [ ] Control plane: workspace lifecycle API + CLI
-- [ ] Node agent + MCP server (shell + filesystem)
-- [ ] WSS transport + Claude Code config helper
-- [ ] Memory (sqlite + FTS5) + browser (Playwright) tools
-- [ ] Snapshot / restore against object storage
-- [ ] `chompute inspect` + billing meter
+- [x] Repo scaffold + CI (lint, type-check, pytest)
+- [x] Control plane: workspace lifecycle API + `chompute` CLI
+- [x] Node agent + MCP server (shell, filesystem, memory, browser)
+- [x] WSS transport + Claude Code config helper (`chompute mcp connect|config`)
+- [x] sqlite + FTS5 memory tool · Playwright browser tool
+- [x] Snapshot / restore via pluggable `SnapshotStorage` (local-dir + S3-shaped)
+- [x] `chompute inspect` + per-workspace billing meter + `chompute billing`
+- [x] Per-workspace egress allowlist + named-host residency surface
+- [x] Polished CLI (rich theme, status badges, spinners) + anchor demo example
 
-Phase 2 (post-prototype):
+**V1.1 (hardening — next)**
 
-- [ ] BYO-fleet packaging for regulated buyers
-- [ ] Multi-region routing
-- [ ] Live snapshots of running workspaces
-- [ ] Local-Mac-mini inference tool (small models on unified memory)
+- [ ] Sandboxed substrate decision: `sandbox-exec` profile vs Apple Container Framework — locks the isolation guarantee in §11
+- [ ] N-workspaces-per-Mac-mini packing + per-workspace resource caps
+- [ ] Live snapshots (snapshot a running workspace without stopping it)
+- [ ] Hosted-mode WS proxy through the node agent (`owns_workspaces=false` path)
+- [ ] Real per-workspace tokens (replace the static dev token)
+- [ ] Persistent state in SQLite (replace the JSON snapshot in `WorkspaceRegistry`)
+
+**Phase 2 (post-prototype)**
+
+- [ ] BYO-fleet packaging — same runtime as an on-prem installer for regulated buyers
+- [ ] Multi-region routing with workspace placement constraints
+- [ ] Local-Mac-mini inference tool (small models on unified memory, exposed as an MCP tool)
 - [ ] OAuth + org/team RBAC
+- [ ] Browsers, browsers, browsers: cookie-aware login flows, captcha-aware retries
+- [ ] First-class workspace **schedules** (cron-like wakeup triggers without keeping the laptop open)
+- [ ] **Workspace bundles** — fork a template (e.g. `research-agent`) into a new workspace in one command
+
+**Open research (PRD §14)**
+
+- [ ] Substrate isolation guarantee — sandbox-exec profile coverage, escape-test surface
+- [ ] Sandbox-minute pricing for the side-channel surface (Surface 2 in the positioning doc)
+- [ ] On-prem vs hosted billing parity — single meter, two surfaces
 
 ---
 

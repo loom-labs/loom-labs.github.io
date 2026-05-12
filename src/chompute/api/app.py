@@ -170,7 +170,7 @@ def create_app() -> FastAPI:
         _: str = Depends(require_token),
         nodes: NodeRegistry = Depends(get_node_registry),
     ) -> NodeListResponse:
-        return NodeListResponse(nodes=nodes.list())
+        return NodeListResponse(nodes=nodes.all())
 
     # ---- workspaces ----
 

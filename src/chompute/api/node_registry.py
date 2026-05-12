@@ -56,7 +56,8 @@ class NodeRegistry:
             except KeyError as exc:
                 raise NodeNotFoundError(node_id) from exc
 
-    def list(self) -> list[Node]:
+    def all(self) -> list[Node]:
+        """Every registered node, regardless of heartbeat freshness."""
         with self._lock:
             return list(self._nodes.values())
 

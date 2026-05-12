@@ -114,8 +114,11 @@ class ShellTool:
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
+            partial_stdout = exc.stdout or ""
+            if isinstance(partial_stdout, bytes):
+                partial_stdout = partial_stdout.decode("utf-8", errors="replace")
             return ShellResult(
-                stdout=(exc.stdout or "").strip(),
+                stdout=partial_stdout.strip(),
                 stderr=f"timed out after {timeout:.0f}s",
                 exit_code=124,
                 timed_out=True,
