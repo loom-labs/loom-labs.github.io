@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
+import os
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
 import typer
 import websockets
+from websockets.sync.client import connect as ws_connect
 
 from chompute.cli import config as cli_config
 from chompute.cli.client import ApiClient, ApiError
@@ -81,14 +83,19 @@ def write_mcp_config(
 def connect(
     name: str = typer.Argument(..., help="Workspace name."),
 ) -> None:
-    """Bridge local stdio to the workspace's hosted MCP WebSocket endpoint."""
+    """Bridge local stdio to the workspace's hosted MCP WebSocket endpoint.
+
+    Stdout is reserved for line-delimited JSON-RPC frames going back to the
+    MCP client (e.g. Claude Code). Auth errors and debug traces must go to
+    stderr — printing through ``console`` here would corrupt the stream.
+    """
     cfg = cli_config.load()
     if not cfg.is_authenticated:
-        error("not authenticated — run `chompute auth login`")
+        _emit_jsonrpc_error("not authenticated — run `chompute auth login`")
         raise typer.Exit(code=1)
     url = _ws_url_for(cfg.api_url, name)
     try:
-        asyncio.run(_run_bridge(url, cfg.token or ""))
+        _run_bridge(url, cfg.token or "")
     except KeyboardInterrupt:  # pragma: no cover
         raise typer.Exit(code=0) from None
 
@@ -106,63 +113,110 @@ def _ws_url_for(api_url: str, name: str) -> str:
 _INTERNAL_ERROR = -32603
 
 
+def _debug_enabled() -> bool:
+    """True iff ``CHOMPUTE_BRIDGE_DEBUG=1`` — gates per-hop stderr tracing."""
+    return os.environ.get("CHOMPUTE_BRIDGE_DEBUG") == "1"
+
+
+def _debug(message: str) -> None:
+    if _debug_enabled():
+        print(f"[bridge] {message}", file=sys.stderr, flush=True)
+
+
 def _emit_jsonrpc_error(message: str) -> None:
-    """Write a JSON-RPC error response to stdout AND a human line to stderr.
+    """Write a JSON-RPC error to stdout + the same line to stderr.
 
-    Background: MCP stdio clients (e.g. Claude Code) read responses from the
-    bridge's stdout and surface them in their UI. If the bridge dies with a
-    Python traceback on stderr (the old behavior), the client just sees
-    "Failed to connect" with no useful detail. Emitting a structured error
-    on stdout means the client can show the real reason — and the matching
-    stderr line surfaces it under ``claude --mcp-debug mcp list`` even when
-    the stdout path is dropped.
-
-    The response carries ``id: null`` per JSON-RPC 2.0 because the bridge
-    failed before it could associate the error with any client request id.
+    The stdout copy lets the MCP client surface the real reason in its UI;
+    the stderr copy shows up under ``claude --mcp-debug mcp list`` for cases
+    where the stdout path is dropped. ``id: null`` because the bridge failed
+    before it could associate the error with any client request id.
     """
     payload = {
         "jsonrpc": "2.0",
         "id": None,
         "error": {"code": _INTERNAL_ERROR, "message": message},
     }
-    sys.stdout.write(json.dumps(payload) + "\n")
-    sys.stdout.flush()
-    print(f"chompute mcp connect: {message}", file=sys.stderr)
+    sys.stdout.buffer.write((json.dumps(payload) + "\n").encode("utf-8"))
+    sys.stdout.buffer.flush()
+    print(f"chompute mcp connect: {message}", file=sys.stderr, flush=True)
 
 
-async def _run_bridge(url: str, token: str) -> None:
-    """Bridge stdio to the workspace MCP WebSocket.
+def _run_bridge(url: str, token: str) -> None:
+    """Bridge stdio to the workspace MCP WebSocket using sync I/O.
 
-    On connection failure (api down, workspace stopped, bad token) emit a
-    structured JSON-RPC error rather than dying with a stderr-only traceback.
+    The async ``loop.run_in_executor(sys.stdin.readline)`` variant this
+    replaced silently dropped Claude Code's initialize frame because the
+    TextIOWrapper on stdin buffered the line behind a decode-state machine.
+    Binary ``sys.stdin.buffer`` reads + a sync ``websockets.sync.client``
+    connection are the same pattern as ``chompute agent run`` and
+    ``examples/research-agent/smoke.py``. Connection failures emit a
+    JSON-RPC error to stdout so the MCP client can surface the reason.
     """
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    _debug(f"connecting to {url}")
     try:
-        async with websockets.connect(url, additional_headers=headers) as ws:
-            await asyncio.gather(_stdin_to_ws(ws), _ws_to_stdout(ws))
+        ws = ws_connect(url, additional_headers=headers, open_timeout=10)
     except (OSError, websockets.WebSocketException) as exc:
         _emit_jsonrpc_error(
             f"cannot reach workspace at {url}: {exc}. "
             f"Confirm `chompute-api` is running and the workspace is started."
         )
+        return
 
+    _debug("ws open — starting pumps")
+    stop_event = threading.Event()
+    stdin_thread = threading.Thread(
+        target=_pump_stdin_to_ws,
+        args=(ws, stop_event),
+        daemon=True,
+        name="chompute-bridge-stdin",
+    )
+    stdin_thread.start()
 
-async def _stdin_to_ws(ws: Any) -> None:
-    loop = asyncio.get_running_loop()
-    while True:
-        line = await loop.run_in_executor(None, sys.stdin.readline)
-        if not line:
-            await ws.close()
-            return
-        await ws.send(line.strip())
-
-
-async def _ws_to_stdout(ws: Any) -> None:
     try:
-        async for message in ws:
-            sys.stdout.write(
-                (message if isinstance(message, str) else message.decode("utf-8")) + "\n"
-            )
-            sys.stdout.flush()
+        _pump_ws_to_stdout(ws, stop_event)
+    finally:
+        stop_event.set()
+        try:
+            ws.close()
+        except Exception:  # pragma: no cover - close is best-effort
+            pass
+
+
+def _pump_stdin_to_ws(ws: Any, stop_event: threading.Event) -> None:
+    """Forward binary stdin lines to ``ws`` until EOF or WS closure."""
+    try:
+        while not stop_event.is_set():
+            raw = sys.stdin.buffer.readline()
+            if not raw:
+                _debug("stdin EOF")
+                return
+            line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            if not line:
+                continue
+            _debug(f"stdin -> ws ({len(raw)} bytes)")
+            ws.send(line)
+    except (OSError, websockets.WebSocketException) as exc:
+        _debug(f"stdin pump exiting: {exc}")
+    finally:
+        stop_event.set()
+        try:
+            ws.close()
+        except Exception:  # pragma: no cover - close is best-effort
+            pass
+
+
+def _pump_ws_to_stdout(ws: Any, stop_event: threading.Event) -> None:
+    """Forward ``ws`` frames to binary stdout (flushed per line) until closure."""
+    try:
+        for message in ws:
+            if stop_event.is_set():
+                return
+            text = message if isinstance(message, str) else message.decode("utf-8")
+            payload = text.rstrip("\n") + "\n"
+            _debug(f"ws -> stdout ({len(payload)} bytes)")
+            sys.stdout.buffer.write(payload.encode("utf-8"))
+            sys.stdout.buffer.flush()
     except websockets.ConnectionClosed:
+        _debug("ws closed by peer")
         return

@@ -1,16 +1,16 @@
 """WebSocket ↔ MCP-subprocess stdio proxy.
 
-Each WS frame carries one JSON-RPC message. Frames are forwarded line-delimited
-to the subprocess stdin; subprocess stdout lines are returned as WS text frames.
-
-The subprocess uses sync :mod:`subprocess` pipes, so blocking reads/writes are
-offloaded to the default executor via :func:`asyncio.to_thread`.
+Each WS frame is one line of JSON-RPC. Stdin writes are offloaded via
+:func:`asyncio.to_thread`; stdout is read from the per-subprocess queue
+owned by :class:`chompute.api.subprocess_manager.WorkspaceProcessManager`
+(single persistent reader, no per-connection readline races).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import queue
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -22,10 +22,22 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+# Poll cadence for ``queue.get(timeout=...)``. Short enough that a disconnect
+# is noticed quickly (sub-second), long enough that an idle subprocess doesn't
+# spin the executor pool.
+_QUEUE_POLL_SECONDS = 0.25
+
+
 async def bridge(websocket: WebSocket, name: str, manager: WorkspaceProcessManager) -> None:
     """Pump bytes between a connected WebSocket and the workspace MCP subprocess."""
     proc = manager.get(name)
-    assert proc.stdin is not None and proc.stdout is not None
+    stdout_queue = manager.stdout_queue(name)
+    assert proc.stdin is not None
+
+    # Drain any responses left over from a previous WS session — otherwise the
+    # new client could see a stale ``initialize`` or tool response addressed to
+    # a request id it never sent.
+    _drain_queue(stdout_queue)
 
     async def client_to_subprocess() -> None:
         try:
@@ -41,8 +53,11 @@ async def bridge(websocket: WebSocket, name: str, manager: WorkspaceProcessManag
     async def subprocess_to_client() -> None:
         try:
             while True:
-                raw = await asyncio.to_thread(_read_line, proc)
-                if not raw:
+                raw = await asyncio.to_thread(_pop_line, stdout_queue)
+                if raw is None:
+                    continue
+                if raw == b"":
+                    # Subprocess closed stdout (terminated or crashed).
                     return
                 await websocket.send_text(raw.decode("utf-8").rstrip("\n"))
         except WebSocketDisconnect:
@@ -71,6 +86,18 @@ def _write_line(proc: subprocess.Popen[bytes], line: str) -> None:
     proc.stdin.flush()
 
 
-def _read_line(proc: subprocess.Popen[bytes]) -> bytes:
-    assert proc.stdout is not None
-    return proc.stdout.readline()
+def _pop_line(out_queue: queue.Queue[bytes]) -> bytes | None:
+    """Pop one line, ``None`` on timeout, ``b""`` on subprocess EOF."""
+    try:
+        return out_queue.get(timeout=_QUEUE_POLL_SECONDS)
+    except queue.Empty:
+        return None
+
+
+def _drain_queue(out_queue: queue.Queue[bytes]) -> None:
+    """Discard any pending stdout lines from previous WS sessions."""
+    while True:
+        try:
+            out_queue.get_nowait()
+        except queue.Empty:
+            return

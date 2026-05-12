@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Claude Code → bridge → workspace path: bridge no longer drops the
+  `initialize` frame on stdin. Replaced the async `loop.run_in_executor` +
+  `sys.stdin.readline` pump with a synchronous loop that reads from
+  `sys.stdin.buffer` (binary), matching the proven pattern used by
+  `chompute agent run` and `examples/research-agent/smoke.py`.
+  Spy capture before/after: `claude→bridge 207 bytes / bridge→claude 0`
+  is now `claude→bridge 207 bytes / bridge→claude 180 bytes`.
+- API `ws_proxy` orphan-reader bug: each WS connection used to spawn its
+  own readline thread on the subprocess stdout pipe; on reconnect the
+  next response was randomly delivered to a leftover thread. Subprocess
+  manager now owns a single persistent reader per subprocess feeding a
+  queue; the proxy reads from the queue and drains stale entries on each
+  new connection.
+- `CHOMPUTE_BRIDGE_DEBUG=1` env flag for stderr instrumentation of bridge
+  stdin/stdout/WS at each hop — debugging a future regression is one env
+  var away.
+
+### Added
+- `tests/test_cli_mcp_bridge.py`: end-to-end bridge spawn + initialize
+  round-trip + back-to-back-session regression for the orphan-reader fix.
+
+### Docs
+- README quickstart now installs `[agent,browser]` extras and runs
+  `playwright install chromium`, and includes a real `chompute agent run`
+  invocation against arxiv to match the published demo.
+
 ## [0.1.0] - 2026-05-12
 
 Initial pre-alpha cut of Chompute Workspaces — hosted persistent AI agent workspaces on Apple Silicon. Feature-complete per the V1 PRD §10 build plan; CI green on `main`; 123 tests passing (1 skipped, Playwright e2e gated on `[browser]` extra).

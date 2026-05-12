@@ -1,26 +1,23 @@
 """Per-workspace MCP subprocess manager owned by the API gateway.
 
-In the local prototype the API gateway directly spawns each workspace's MCP
-server so the WebSocket proxy can bridge to its stdio without a second hop.
-The hosted product replaces this with the node-agent's reconciler from
-:mod:`chompute.node.reconciler` (gated on
-:attr:`chompute.api.config.ApiSettings.owns_workspaces`).
-
-Uses :mod:`subprocess` (synchronous Popen) rather than ``asyncio.subprocess`` so
-the manager survives across event loops — FastAPI's ``TestClient`` creates a
-fresh loop per request, and ``asyncio.subprocess.Process`` instances are bound
-to the loop that spawned them. The WS proxy wraps the blocking pipe reads/writes
-in ``loop.run_in_executor`` to stay non-blocking under uvicorn.
+Uses sync :mod:`subprocess` (not :mod:`asyncio.subprocess`) so handles survive
+across the event-loop instances FastAPI's ``TestClient`` creates per request.
+Each spawned subprocess gets one persistent reader thread feeding a queue —
+WS connections read from that queue rather than racing their own readline
+threads on the same pipe (the orphan-reader bug). The hosted product replaces
+this with the node-agent reconciler, gated on ``owns_workspaces``.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import queue
 import subprocess
 import sys
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -35,6 +32,20 @@ class WorkspaceProcessNotRunning(RuntimeError):
 EgressLookup = Callable[[str], list[str] | None]
 
 
+# Sentinel pushed onto the stdout queue when the reader thread exits (subprocess
+# closed stdout or crashed). WS proxy treats this as "subprocess gone, hang up".
+_STDOUT_EOF: bytes = b""
+
+
+@dataclass
+class _ProcEntry:
+    """Bundle of a subprocess and the bookkeeping needed to read from it cleanly."""
+
+    proc: subprocess.Popen[bytes]
+    stdout_queue: queue.Queue[bytes]
+    reader_thread: threading.Thread
+
+
 class WorkspaceProcessManager:
     """Owns subprocess handles for every workspace running in this API process."""
 
@@ -44,7 +55,7 @@ class WorkspaceProcessManager:
         egress_lookup: EgressLookup | None = None,
     ) -> None:
         self._root = workspaces_root
-        self._processes: dict[str, subprocess.Popen[bytes]] = {}
+        self._entries: dict[str, _ProcEntry] = {}
         # Coarse RLock for state mutations; a per-name lock guards spawn races.
         self._lock = threading.RLock()
         self._start_locks: dict[str, threading.Lock] = {}
@@ -55,8 +66,8 @@ class WorkspaceProcessManager:
 
     def is_running(self, name: str) -> bool:
         with self._lock:
-            proc = self._processes.get(name)
-        return proc is not None and proc.poll() is None
+            entry = self._entries.get(name)
+        return entry is not None and entry.proc.poll() is None
 
     def _start_lock_for(self, name: str) -> threading.Lock:
         with self._lock:
@@ -69,18 +80,15 @@ class WorkspaceProcessManager:
         name: str,
         egress_allowlist: list[str] | None = None,
     ) -> subprocess.Popen[bytes]:
-        """Spawn the MCP server for ``name`` if it isn't already running.
-
-        Holds a per-workspace lock for the full spawn so two concurrent callers
-        never double-spawn the same workspace.
+        """Spawn the MCP server for ``name``, idempotent under concurrent calls.
 
         ``egress_allowlist`` is exported as ``CHOMPUTE_EGRESS_ALLOWLIST`` on the
         subprocess environment for the MCP server's shell-tool enforcement.
         """
         with self._start_lock_for(name):
-            existing = self._processes.get(name)
-            if existing is not None and existing.poll() is None:
-                return existing
+            existing = self._entries.get(name)
+            if existing is not None and existing.proc.poll() is None:
+                return existing.proc
 
             workspace_dir = self.workspace_dir(name)
             disk = workspace_dir / "disk"
@@ -115,23 +123,64 @@ class WorkspaceProcessManager:
                     bufsize=0,
                     env=env,
                 )
+
+            stdout_queue: queue.Queue[bytes] = queue.Queue()
+            reader = threading.Thread(
+                target=self._reader_loop,
+                args=(name, proc, stdout_queue),
+                daemon=True,
+                name=f"mcp-stdout-reader[{name}]",
+            )
+            reader.start()
+
             with self._lock:
-                self._processes[name] = proc
+                self._entries[name] = _ProcEntry(
+                    proc=proc,
+                    stdout_queue=stdout_queue,
+                    reader_thread=reader,
+                )
             logger.info("spawned mcp-server for %s (pid=%s)", name, proc.pid)
             return proc
+
+    @staticmethod
+    def _reader_loop(
+        name: str,
+        proc: subprocess.Popen[bytes],
+        out_queue: queue.Queue[bytes],
+    ) -> None:
+        """Drain the subprocess's stdout pipe onto ``out_queue`` until EOF."""
+        try:
+            assert proc.stdout is not None
+            while True:
+                line = proc.stdout.readline()
+                if not line:
+                    return
+                out_queue.put(line)
+        except Exception:  # pragma: no cover - defensive
+            logger.exception("mcp-stdout-reader for %s crashed", name)
+        finally:
+            out_queue.put(_STDOUT_EOF)
 
     def stop(self, name: str, *, timeout: float = 5.0) -> None:
         """Terminate the MCP server for ``name`` if it's running."""
         with self._lock:
-            proc = self._processes.pop(name, None)
-        if proc is None or proc.poll() is not None:
+            entry = self._entries.pop(name, None)
+        if entry is None or entry.proc.poll() is not None:
             return
+        proc = entry.proc
         proc.terminate()
         try:
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+        # Reader thread exits when its readline returns "" — daemon thread, no
+        # join needed beyond best-effort. Push a sentinel in case a slow EOF
+        # leaves a WS proxy blocked on the queue.
+        try:
+            entry.stdout_queue.put_nowait(_STDOUT_EOF)
+        except queue.Full:  # pragma: no cover - unbounded queue
+            pass
         logger.info("stopped mcp-server for %s", name)
 
     def get(self, name: str) -> subprocess.Popen[bytes]:
@@ -144,14 +193,26 @@ class WorkspaceProcessManager:
             allowlist = self._egress_lookup(name) if self._egress_lookup else None
             self.start(name, egress_allowlist=allowlist)
         with self._lock:
-            proc = self._processes.get(name)
-        if proc is None or proc.poll() is not None:
+            entry = self._entries.get(name)
+        if entry is None or entry.proc.poll() is not None:
             raise WorkspaceProcessNotRunning(name)
-        return proc
+        return entry.proc
+
+    def stdout_queue(self, name: str) -> queue.Queue[bytes]:
+        """Return the persistent stdout queue for ``name``.
+
+        WS proxy callers must drain stale entries on attach so a previous
+        session's late response isn't delivered to the new client.
+        """
+        with self._lock:
+            entry = self._entries.get(name)
+        if entry is None or entry.proc.poll() is not None:
+            raise WorkspaceProcessNotRunning(name)
+        return entry.stdout_queue
 
     def stop_all(self) -> None:
         with self._lock:
-            names = list(self._processes.keys())
+            names = list(self._entries.keys())
         for name in names:
             self.stop(name)
 

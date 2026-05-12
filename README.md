@@ -89,7 +89,9 @@ Prerequisites: macOS 14+ on Apple Silicon, Python 3.11+, [uv](https://docs.astra
 git clone git@github.com:Saharsh1005/chompute-workspaces.git
 cd chompute-workspaces
 uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
+uv pip install -e ".[dev,agent,browser]"
+# install Chromium for the browser MCP tool (skip if you won't use browser.*)
+python -m playwright install chromium
 
 # 2. start the local control plane (API + one local node)
 chompute-api &              # http://127.0.0.1:8000
@@ -100,8 +102,12 @@ chompute auth login --token dev-local-token
 
 # 4. create your first workspace
 chompute workspace create research-agent --region local
-chompute workspace list
+chompute workspace start research-agent
 chompute inspect research-agent
+
+# 5. drive it with the built-in agent loop
+export ANTHROPIC_API_KEY=...    # or ANTHROPIC_AUTH_TOKEN
+chompute agent run research-agent "Open arxiv.org/list/cs.AI/recent, pick 3 papers on LLM agents, save titles + URLs to /papers.md, and remember them with memory.set."
 ```
 
 This brings up a **single-node prototype** of the architecture — the API gateway, the node agent, and the per-workspace MCP server all run on your Mac. Same wire protocols as the hosted product, scaled to one box.
