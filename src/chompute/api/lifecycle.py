@@ -1,0 +1,69 @@
+"""Workspace lifecycle service — pure functions over the registry.
+
+Route handlers stay thin; this module owns the business logic so it can
+be unit-tested without spinning up FastAPI.
+"""
+
+from __future__ import annotations
+
+import secrets
+
+from chompute.api.config import ApiSettings
+from chompute.api.models import (
+    CreateWorkspaceRequest,
+    Pricing,
+    Workspace,
+    WorkspaceStatus,
+    utcnow,
+)
+from chompute.api.router import assign_node
+from chompute.api.storage import WorkspaceRegistry
+
+
+def _new_workspace_id() -> str:
+    return f"ws_{secrets.token_hex(4)}"
+
+
+def create_workspace(
+    *, request: CreateWorkspaceRequest, settings: ApiSettings, registry: WorkspaceRegistry
+) -> Workspace:
+    """Allocate a workspace on a node, persist it, return the record."""
+    region = request.region or settings.default_region
+    assignment = assign_node(
+        workspace_name=request.name,
+        region=region,
+        api_host=settings.host,
+        api_port=settings.port,
+    )
+    workspace = Workspace(
+        id=_new_workspace_id(),
+        name=request.name,
+        region=region,
+        node_id=assignment.node_id,
+        status=WorkspaceStatus.STOPPED,
+        mcp_endpoint=assignment.mcp_endpoint,
+        pricing=Pricing(
+            idle_rate_per_hour_usd=settings.idle_rate_per_hour_usd,
+            active_rate_per_hour_usd=settings.active_rate_per_hour_usd,
+        ),
+        created_at=utcnow(),
+    )
+    return registry.add(workspace)
+
+
+def start_workspace(*, name: str, registry: WorkspaceRegistry) -> Workspace:
+    workspace = registry.get(name)
+    updated = workspace.model_copy(
+        update={"status": WorkspaceStatus.RUNNING, "last_active_at": utcnow()}
+    )
+    return registry.replace(updated)
+
+
+def stop_workspace(*, name: str, registry: WorkspaceRegistry) -> Workspace:
+    workspace = registry.get(name)
+    updated = workspace.model_copy(update={"status": WorkspaceStatus.STOPPED})
+    return registry.replace(updated)
+
+
+def destroy_workspace(*, name: str, registry: WorkspaceRegistry) -> None:
+    registry.remove(name)

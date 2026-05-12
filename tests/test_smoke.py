@@ -10,7 +10,7 @@ def test_package_imports() -> None:
 
 
 def test_subpackages_import() -> None:
-    import chompute.api  # noqa: F401
-    import chompute.cli  # noqa: F401
-    import chompute.mcp  # noqa: F401
+    import chompute.api
+    import chompute.cli
+    import chompute.mcp
     import chompute.node  # noqa: F401

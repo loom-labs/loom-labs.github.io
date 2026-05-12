@@ -1,0 +1,34 @@
+"""Top-level Typer app — the ``chompute`` console entry point."""
+
+from __future__ import annotations
+
+import typer
+
+from chompute import __version__
+from chompute.cli.auth import auth_app
+from chompute.cli.inspect import inspect_workspace
+from chompute.cli.workspace import workspace_app
+
+app = typer.Typer(
+    help="Chompute — hosted persistent AI agent workspaces.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+app.add_typer(auth_app, name="auth")
+app.add_typer(workspace_app, name="workspace")
+
+
+@app.command("inspect")
+def inspect(name: str = typer.Argument(..., help="Workspace name.")) -> None:
+    """Show full workspace state and projected monthly cost."""
+    inspect_workspace(name)
+
+
+@app.command("version")
+def version() -> None:
+    """Print the chompute version."""
+    typer.echo(__version__)
+
+
+if __name__ == "__main__":
+    app()

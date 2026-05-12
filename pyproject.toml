@@ -89,6 +89,11 @@ ignore = [
     "E501",  # line length handled by formatter
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# FastAPI's `Depends(...)` in argument defaults is the documented idiom.
+"src/chompute/api/app.py" = ["B008"]
+"src/chompute/api/auth.py" = ["B008"]
+
 [tool.ruff.format]
 quote-style = "double"
 
