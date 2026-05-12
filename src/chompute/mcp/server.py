@@ -30,6 +30,11 @@ from chompute.mcp.tools.filesystem import (
 )
 from chompute.mcp.tools.memory import MemoryTool
 from chompute.mcp.tools.shell import ShellTool
+from chompute.mcp.tools.vision import (
+    StripTooSmallError,
+    VisionNotInstalledError,
+    VisionTool,
+)
 
 ToolHandler = Callable[[dict[str, Any]], Any]
 
@@ -133,6 +138,17 @@ def build_handlers(
     def browser_screenshot(_p: dict[str, Any]) -> Any:
         return {"png_base64": browser.screenshot()}
 
+    vision = VisionTool(workspace_dir)
+
+    def vision_sample_strip(p: dict[str, Any]) -> Any:
+        path = _require_str(p, "path")
+        raw_count = p.get("count", 5)
+        if isinstance(raw_count, bool) or not isinstance(raw_count, int):
+            raise jsonrpc.JsonRpcError(
+                jsonrpc.INVALID_PARAMS, f"'count' must be an integer, got {raw_count!r}"
+            )
+        return [block.to_mcp() for block in vision.sample_strip(path, raw_count)]
+
     return {
         "shell.exec": shell_exec,
         "filesystem.read": fs_read,
@@ -151,6 +167,7 @@ def build_handlers(
         "browser.click": browser_click,
         "browser.fill": browser_fill,
         "browser.screenshot": browser_screenshot,
+        "vision.sample_strip": vision_sample_strip,
     }
 
 
@@ -392,6 +409,32 @@ _TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "required": [],
         },
     },
+    {
+        "name": "vision.sample_strip",
+        "description": (
+            "Slice an image strip on the workspace disk into N equal-interval "
+            "PNG frames (returned as MCP image content blocks). Use to hand a "
+            "vision-capable model a contact-sheet or video preview strip and "
+            "have it describe each scene."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Workspace-relative path to the strip image (PNG or JPEG).",
+                },
+                "count": {
+                    "type": "integer",
+                    "description": "Number of frames to sample at equal intervals along the long axis.",
+                    "default": 5,
+                    "minimum": 1,
+                    "maximum": 32,
+                },
+            },
+            "required": ["path"],
+        },
+    },
 ]
 
 
@@ -416,9 +459,22 @@ def dispatch(
             raise jsonrpc.JsonRpcError(jsonrpc.METHOD_NOT_FOUND, f"unknown tool: {name}")
         try:
             return {"content": handlers[name](arguments), "isError": False}
-        except (PathTraversalError, FileTooLargeError, FileNotFoundError, IsADirectoryError) as exc:
+        except (
+            PathTraversalError,
+            FileTooLargeError,
+            FileNotFoundError,
+            IsADirectoryError,
+            StripTooSmallError,
+            ValueError,
+        ) as exc:
+            # ``ValueError`` is the canonical Python "bad input" exception, so
+            # map it (and its tool-specific subclasses listed above) to
+            # ``INVALID_PARAMS`` rather than letting it fall through to
+            # ``INTERNAL_ERROR``. Tools that need to signal a real internal
+            # failure should raise ``JsonRpcError(INTERNAL_ERROR, ...)``
+            # directly.
             raise jsonrpc.JsonRpcError(jsonrpc.INVALID_PARAMS, str(exc)) from exc
-        except BrowserNotInstalledError as exc:
+        except (BrowserNotInstalledError, VisionNotInstalledError) as exc:
             raise jsonrpc.JsonRpcError(jsonrpc.INTERNAL_ERROR, str(exc)) from exc
         except PermissionError as exc:
             raise jsonrpc.JsonRpcError(jsonrpc.INVALID_PARAMS, str(exc)) from exc

@@ -206,3 +206,25 @@ def test_tool_definitions_cover_every_handler(tmp_path: Path) -> None:
     handlers_missing_one.pop("shell.exec")
     with pytest.raises(RuntimeError, match="missing_handler"):
         mcp_server._assert_tool_definitions_match_handlers(handlers_missing_one)
+
+
+def test_dispatch_maps_value_error_to_invalid_params(tmp_path: Path) -> None:
+    """A handler raising ``ValueError`` surfaces as JSON-RPC ``INVALID_PARAMS``.
+
+    Regression for PR #50 Copilot review: vision count-out-of-range raised
+    plain ``ValueError`` and the dispatcher would have mapped it to
+    ``INTERNAL_ERROR`` (—32603), turning a user-input bug into a server bug
+    from the client's perspective.
+    """
+    handlers: dict[str, mcp_server.ToolHandler] = {
+        "stub.bad_input": lambda _params: (_ for _ in ()).throw(ValueError("nope")),
+    }
+    with pytest.raises(mcp_server.jsonrpc.JsonRpcError) as exc_info:
+        mcp_server.dispatch(
+            "tools/call",
+            {"name": "stub.bad_input", "arguments": {}},
+            handlers,
+            workspace_name="t",
+        )
+    assert exc_info.value.code == mcp_server.jsonrpc.INVALID_PARAMS
+    assert "nope" in exc_info.value.message

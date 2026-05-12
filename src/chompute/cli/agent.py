@@ -326,8 +326,12 @@ def _to_tool_result(tool_use_id: str, rpc_response: dict[str, Any]) -> dict[str,
     - JSON-RPC errors (``{"error": {"code": ..., "message": ...}}``).
     - Server-side tool errors where ``result.isError`` is set.
 
-    Successful results unwrap ``result.content`` so the model sees the
-    actual payload, not the MCP envelope.
+    When the MCP server returns a list of typed content blocks (per the MCP
+    ``ImageContent`` / ``TextContent`` spec — e.g. ``vision.sample_strip``
+    returns a list of ``image`` blocks) the blocks are translated into
+    Anthropic's matching ``tool_result.content`` shape so the model sees the
+    images on its next turn. Other shapes fall through to a JSON-stringified
+    payload, which is what every text-only tool returned before.
     """
     if "error" in rpc_response:
         return {
@@ -339,9 +343,55 @@ def _to_tool_result(tool_use_id: str, rpc_response: dict[str, Any]) -> dict[str,
     result = rpc_response.get("result") or {}
     is_error = bool(result.get("isError", False))
     payload = result.get("content", result)
+    blocks = _to_anthropic_content_blocks(payload)
+    if blocks is not None:
+        return {
+            "type": "tool_result",
+            "tool_use_id": tool_use_id,
+            "content": blocks,
+            "is_error": is_error,
+        }
     return {
         "type": "tool_result",
         "tool_use_id": tool_use_id,
         "content": json.dumps(payload),
         "is_error": is_error,
     }
+
+
+def _to_anthropic_content_blocks(payload: Any) -> list[dict[str, Any]] | None:
+    """Translate an MCP content-block list to Anthropic ``tool_result.content``.
+
+    Returns ``None`` when ``payload`` isn't a recognised list-of-blocks shape;
+    the caller then falls back to ``json.dumps(payload)``. MCP image blocks
+    carry ``{"type":"image","data":...,"mimeType":...}``; Anthropic wants
+    ``{"type":"image","source":{"type":"base64","media_type":...,"data":...}}``.
+    """
+    if not isinstance(payload, list) or not payload:
+        return None
+    if not all(isinstance(b, dict) and "type" in b for b in payload):
+        return None
+    translated: list[dict[str, Any]] = []
+    for block in payload:
+        kind = block.get("type")
+        if kind == "image":
+            data = block.get("data")
+            mime = block.get("mimeType") or block.get("media_type") or "image/png"
+            if not isinstance(data, str):
+                return None
+            translated.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": mime, "data": data},
+                }
+            )
+        elif kind == "text":
+            text = block.get("text")
+            if not isinstance(text, str):
+                return None
+            translated.append({"type": "text", "text": text})
+        else:
+            # Unknown block kind — bail out so JSON-stringify keeps the payload
+            # debuggable rather than losing fields silently.
+            return None
+    return translated

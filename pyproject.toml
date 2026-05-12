@@ -45,6 +45,9 @@ dev = [
     "ruff>=0.4",
     "mypy>=1.9",
     "pre-commit>=3.6",
+    # Pulled in via [vision]; on [dev] too so CI exercises VisionTool tests
+    # without an extra install step.
+    "Pillow>=10.0",
 ]
 mcp = [
     # MCP SDK + tool dependencies (Phase 1+)
@@ -58,6 +61,10 @@ agent = [
     # ``chompute agent run`` calls Anthropic-compatible Messages APIs
     # (Chompute LLM proxy by default).
     "anthropic>=0.40",
+]
+vision = [
+    # vision.sample_strip MCP tool + the chompute-advanced VLM demo.
+    "Pillow>=10.0",
 ]
 
 [project.scripts]

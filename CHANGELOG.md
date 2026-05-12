@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `vision.sample_strip(path, count)` MCP tool — reads an image strip from the
+  workspace disk, slices it into N equal-interval PNG crops along the long
+  axis, and returns the slices as MCP `image` content blocks. Powers the
+  VLM demo path against `chompute-advanced` and works through any MCP client
+  (Claude Code, the Anthropic API's MCP connector, or `chompute agent run`).
+- `chompute.mcp.tools.vision.VisionTool` with unit tests covering horizontal
+  + vertical strips, path-traversal rejection, range checks, and
+  `StripTooSmallError`.
+- `examples/scene-describer/` — bundled 1280×256 sample strip (5 stylised
+  panels) + `make_strip.py` generator + runbook README for the VLM demo via
+  Claude Code (with `chompute agent run` as the backup path).
+- `[vision]` optional extra (`Pillow>=10.0`). Pillow is also on `[dev]` so
+  CI exercises the VisionTool + agent translation tests.
+
+### Changed
+- `chompute.cli.agent._to_tool_result` now forwards MCP `image` and `text`
+  content blocks as Anthropic `tool_result.content` blocks instead of
+  JSON-stringifying the payload. Existing text-only tools fall through the
+  JSON path unchanged.
+- MCP server's tools/call error handler maps `StripTooSmallError` to
+  `INVALID_PARAMS` and `VisionNotInstalledError` to `INTERNAL_ERROR`.
+
+
 ### Fixed
 - Claude Code → bridge → workspace path: bridge no longer drops the
   `initialize` frame on stdin. Replaced the async `loop.run_in_executor` +

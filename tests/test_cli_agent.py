@@ -114,6 +114,65 @@ def test_ws_call_lax_returns_error_envelope_for_tool_calls() -> None:
     assert response["error"]["message"] == "bad arg"
 
 
+def test_to_tool_result_forwards_image_content_blocks() -> None:
+    """MCP image blocks (vision.sample_strip) translate to Anthropic image blocks."""
+    response = {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+            "content": [
+                {"type": "image", "data": "AAAA", "mimeType": "image/png"},
+                {"type": "image", "data": "BBBB", "mimeType": "image/jpeg"},
+            ],
+            "isError": False,
+        },
+    }
+    block = _to_tool_result("tool_vlm", response)
+    assert block["is_error"] is False
+    content = block["content"]
+    assert isinstance(content, list) and len(content) == 2
+    assert content[0] == {
+        "type": "image",
+        "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"},
+    }
+    assert content[1]["source"]["media_type"] == "image/jpeg"
+
+
+def test_to_tool_result_forwards_mixed_text_and_image_blocks() -> None:
+    response = {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+            "content": [
+                {"type": "text", "text": "Frame 1:"},
+                {"type": "image", "data": "ZZZZ", "mimeType": "image/png"},
+            ],
+            "isError": False,
+        },
+    }
+    block = _to_tool_result("tool_mixed", response)
+    content = block["content"]
+    assert content[0] == {"type": "text", "text": "Frame 1:"}
+    assert content[1]["type"] == "image"
+
+
+def test_to_tool_result_falls_back_to_json_for_unknown_block_shapes() -> None:
+    """Unknown block kinds keep the JSON-stringified payload so nothing is lost silently."""
+    response = {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+            "content": [
+                {"type": "video", "data": "..."},
+            ],
+            "isError": False,
+        },
+    }
+    block = _to_tool_result("tool_x", response)
+    assert isinstance(block["content"], str)
+    assert "video" in block["content"]
+
+
 def test_to_tool_result_marks_server_is_error_envelope() -> None:
     response = {
         "jsonrpc": "2.0",

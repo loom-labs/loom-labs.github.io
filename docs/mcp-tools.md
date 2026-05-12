@@ -50,3 +50,15 @@ sqlite + FTS5 per workspace, with the porter tokenizer (so `agent` matches `agen
 | `search` | `search(query: str, limit: int = 10) -> list[MemoryHit]` |
 
 `MemoryHit` is `{ key, value, score }` — larger `score` = better match. Malformed FTS5 queries fall back to substring `LIKE` so an agent never gets a hard error from a bad search string.
+
+## `vision`
+
+Image utilities for the VLM demo path (`chompute-advanced`). Requires the `[vision]` extra (`pip install '.[vision]'`). When Pillow isn't installed the tool is listed by `tools/list` but calling it returns a clear JSON-RPC error.
+
+| Method | Signature |
+|---|---|
+| `sample_strip` | `sample_strip(path: str, count: int = 5) -> list[ImageBlock]` |
+
+`sample_strip` reads an image strip from the workspace disk, slices it into `count` equal-interval PNG crops along its long axis (horizontal if width ≥ height, else vertical), and returns each slice as an MCP `image` content block (`{ type: "image", data: <base64 PNG>, mimeType: "image/png" }`). MCP clients forward those blocks into the model's next user message so a VLM sees the actual pixels. The agent loop in `chompute.cli.agent` translates the blocks into Anthropic `tool_result.content` of the matching `image` shape for the `chompute agent run` backup path.
+
+`count` is clamped to `[1, 32]`; passing more frames than the strip's long axis has pixels raises `StripTooSmallError`.

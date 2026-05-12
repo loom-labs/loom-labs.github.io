@@ -181,6 +181,7 @@ chompute-workspaces/
 ## Documentation
 
 - [Architecture](docs/architecture.md)
+- [Live demo runbooks](docs/live-demos.md) — text + VLM via Claude Code
 - [MCP tools reference](docs/mcp-tools.md)
 - [Claude Code integration](docs/claude-code-integration.md)
 - [Contributing](CONTRIBUTING.md)
