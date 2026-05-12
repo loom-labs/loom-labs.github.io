@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chompute"
-version = "0.1.0"
+version = "0.2.0"
 description = "Hosted persistent AI agent workspaces on Apple Silicon."
 readme = "README.md"
 license = { text = "LicenseRef-Proprietary-TBD" }

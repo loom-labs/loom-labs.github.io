@@ -7,94 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-05-12
+
+The "live demo end-to-end" cut. Claude Code → bridge → workspace path
+fully unblocked; vision-language demo runs through MCP, nodes, and
+workspaces with the same wire shape as the text demo. 150 tests passing
+on `main` (1 skipped — Playwright missing-dep path).
+
 ### Added
-- `vision.sample_strip(path, count)` MCP tool — reads an image strip from the
-  workspace disk, slices it into N equal-interval PNG crops along the long
-  axis, and returns the slices as MCP `image` content blocks. Powers the
-  VLM demo path against `chompute-advanced` and works through any MCP client
-  (Claude Code, the Anthropic API's MCP connector, or `chompute agent run`).
-- `chompute.mcp.tools.vision.VisionTool` with unit tests covering horizontal
-  + vertical strips, path-traversal rejection, range checks, and
-  `StripTooSmallError`.
-- `examples/scene-describer/` — bundled 1280×256 sample strip (5 stylised
-  panels) + `make_strip.py` generator + runbook README for the VLM demo via
-  Claude Code (with `chompute agent run` as the backup path).
-- `[vision]` optional extra (`Pillow>=10.0`). Pillow is also on `[dev]` so
-  CI exercises the VisionTool + agent translation tests.
+- `vision.sample_strip(path, count)` MCP tool — reads an image strip
+  from the workspace disk, slices it into N equal-interval PNG crops
+  along the long axis, and returns the slices as MCP `image` content
+  blocks. Drives the VLM demo against `chompute-advanced` and works
+  through any MCP client (Claude Code, the Anthropic API's MCP
+  connector, or `chompute agent run` as backup).
+- `chompute.mcp.tools.vision.VisionTool` (Pillow-backed, lazy import)
+  with unit tests covering horizontal + vertical strips, path
+  traversal, range checks, and `StripTooSmallError`.
+- `examples/scene-describer/` — bundled 1280×256 sample strip (5
+  stylised panels: sunrise, beach, forest, city, night sky) +
+  `make_strip.py` generator + runbook README for the VLM demo.
+- `docs/live-demos.md` — single-page runbook for the two live demos
+  (text via `research-agent`, VLM via `vlm-agent`) end-to-end through
+  MCP / nodes / workspaces, plus the agent-run backup path.
+- `[vision]` optional extra (`Pillow>=10.0`). Pillow is also on `[dev]`
+  so CI exercises the VisionTool + agent translation tests.
+- `tests/test_cli_mcp_bridge.py`, expanded `tests/test_cli_agent.py`,
+  expanded `tests/test_mcp_server.py`, new `tests/test_mcp_vision.py`
+  — regression coverage for the bridge fix, the agent loop's image
+  forwarding, tool-registry drift, and the vision tool itself.
+- `CHOMPUTE_BRIDGE_DEBUG=1` env flag for stderr instrumentation of
+  the bridge at each hop.
 
 ### Changed
-- `chompute.cli.agent._to_tool_result` now forwards MCP `image` and `text`
-  content blocks as Anthropic `tool_result.content` blocks instead of
-  JSON-stringifying the payload. Existing text-only tools fall through the
-  JSON path unchanged.
-- MCP server's tools/call error handler maps `StripTooSmallError` to
-  `INVALID_PARAMS` and `VisionNotInstalledError` to `INTERNAL_ERROR`.
-
-
-### Fixed
-- `chompute mcp config <ws> --client claude-code` now writes a project-scoped
-  entry into `~/.claude.json` under `projects.<cwd>.mcpServers["chompute-<ws>"]`
-  (the shape `claude mcp add` produces with default `local` scope), so
-  Claude Code 2.x actually picks the registration up. The previous
-  destination (`~/.config/claude-code/mcp-servers.json`) is not a path any
-  released Claude Code version reads. Also: refuses to run when
-  `sys.executable` can't `import chompute`, so invoking outside the
-  chompute venv no longer silently produces a broken entry. New
-  `--project-dir` flag scopes the entry under a directory other than `cwd`.
-- Claude Code → bridge → workspace path: bridge no longer drops the
-  `initialize` frame on stdin. Replaced the async `loop.run_in_executor` +
-  `sys.stdin.readline` pump with a synchronous loop that reads from
-  `sys.stdin.buffer` (binary), matching the proven pattern used by
-  `chompute agent run` and `examples/research-agent/smoke.py`.
-  Spy capture before/after: `claude→bridge 207 bytes / bridge→claude 0`
-  is now `claude→bridge 207 bytes / bridge→claude 180 bytes`.
-- API `ws_proxy` orphan-reader bug: each WS connection used to spawn its
-  own readline thread on the subprocess stdout pipe; on reconnect the
-  next response was randomly delivered to a leftover thread. Subprocess
-  manager now owns a single persistent reader per subprocess feeding a
-  queue; the proxy reads from the queue and drains stale entries on each
-  new connection.
-- `CHOMPUTE_BRIDGE_DEBUG=1` env flag for stderr instrumentation of bridge
-  stdin/stdout/WS at each hop — debugging a future regression is one env
-  var away.
-- `chompute mcp connect` now exits with code 1 (instead of 0) when the
-  bridge cannot reach the workspace, so cron / CI wrappers see the
-  failure.
-- `_emit_jsonrpc_error` falls back to text stdout when `sys.stdout.buffer`
-  is missing, so the bridge stays callable under Typer's `CliRunner`
-  (which captures stdout into an `io.StringIO`).
-- `ws_proxy.bridge` race: `manager.get(name)` + `manager.stdout_queue(name)`
-  could race a stop/restart between the two calls. Subprocess manager now
-  exposes `attach(name) -> (proc, queue)` that returns both under one
-  lock.
-- `chompute.cli.agent._ws_call` now raises on JSON-RPC errors and on
-  response/request id mismatches for protocol-level calls (`initialize`,
-  `tools/list`); `tools/call` opts out so per-tool failures still flow
-  back to the model as `is_error: True` results.
-
-### Changed
-- `chompute.cli.agent._ws_url` was a duplicate of `chompute.cli.mcp._ws_url_for`.
-  Both now use the shared `chompute.cli.client.workspace_mcp_url` helper.
-- `chompute.mcp.server` now asserts at startup that every handler in
+- `chompute.cli.agent._to_tool_result` now forwards MCP `image` and
+  `text` content blocks as Anthropic `tool_result.content` blocks
+  instead of JSON-stringifying the payload. Text-only tools fall
+  through the existing JSON path unchanged.
+- `chompute.cli.agent._ws_call` raises on JSON-RPC errors and on
+  response/request id mismatches for protocol-level calls
+  (`initialize`, `tools/list`); `tools/call` opts out so per-tool
+  failures still flow back to the model as `is_error: True` results.
+- `chompute.cli.agent` no longer carries a private `_ws_url` helper;
+  both `mcp connect` and `agent run` share
+  `chompute.cli.client.workspace_mcp_url`.
+- `chompute.mcp.server` asserts at startup that every handler in
   `build_handlers()` has a matching entry in `_TOOL_DEFINITIONS` and
   vice-versa, so tool-registry drift fails fast instead of silently
-  surfacing tools without schemas.
-- `chompute.__init__` no longer re-exports `PackageNotFoundError` into
-  the public namespace. `__all__ = ["__version__"]` makes the surface
-  explicit.
+  shipping tools without schemas.
+- MCP `dispatch()` maps plain `ValueError` (and `StripTooSmallError`)
+  to `INVALID_PARAMS`, and `VisionNotInstalledError` to
+  `INTERNAL_ERROR`, so user-input bugs surface as parameter errors
+  rather than internal failures.
+- `chompute.__init__` no longer re-exports `PackageNotFoundError`.
+  `__all__ = ["__version__"]` makes the public surface explicit.
 
-### Added
-- `tests/test_cli_mcp_bridge.py`: end-to-end bridge spawn + initialize
-  round-trip + back-to-back-session regression for the orphan-reader fix.
-- `tests/test_cli_agent.py`: unit tests for `_ws_call` strict / lax error
-  paths.
-- `tests/test_mcp_server.py`: regression for the
-  `_assert_tool_definitions_match_handlers` startup check.
+### Fixed
+- Bridge no longer drops Claude Code's `initialize` frame on stdin.
+  Replaced the async `loop.run_in_executor` + `sys.stdin.readline`
+  pump with a synchronous loop reading from `sys.stdin.buffer`
+  (binary), matching the proven pattern used by `chompute agent run`
+  and `examples/research-agent/smoke.py`. Spy capture before/after:
+  `claude→bridge 207 bytes / bridge→claude 0` is now `claude→bridge
+  207 bytes / bridge→claude 180 bytes`.
+- API `ws_proxy` orphan-reader bug: each WS connection used to spawn
+  its own readline thread on the subprocess stdout pipe; on reconnect
+  the next response was randomly delivered to a leftover thread.
+  `WorkspaceProcessManager` now owns a single persistent reader per
+  subprocess feeding a `queue.Queue`; the proxy reads from the queue
+  and drains stale entries on each new connection.
+- `ws_proxy.bridge` race: `manager.get(name)` +
+  `manager.stdout_queue(name)` could race a stop/restart between the
+  two calls. New `attach(name) -> (proc, queue)` returns both
+  atomically under one lock.
+- `chompute mcp connect` exits with code 1 on connection failure
+  (was 0), so cron / CI wrappers see the failure.
+- `chompute mcp config <ws> --client claude-code` now writes a
+  project-scoped entry into `~/.claude.json` under
+  `projects.<cwd>.mcpServers["chompute-<ws>"]` — the shape
+  `claude mcp add` produces with default `local` scope. The previous
+  destination (`~/.config/claude-code/mcp-servers.json`) was not read
+  by any released Claude Code version. Also: refuses to write when
+  `sys.executable` can't `import chompute` (running outside the venv
+  used to silently produce a broken entry), and catches
+  `UnicodeDecodeError` / non-dict branches in existing config files.
+  New `--project-dir` flag scopes the entry under a directory other
+  than `cwd`.
+- `_emit_jsonrpc_error` falls back to text stdout when
+  `sys.stdout.buffer` is absent, so the bridge stays callable under
+  Typer's `CliRunner` (`io.StringIO` capture).
+- `chompute.mcp.tools.vision.VisionTool` raises `PathTraversalError`
+  on workspace-escape (mapped to `INVALID_PARAMS`) and uses a context
+  manager around `Image.open()` to release the file descriptor
+  deterministically across many calls.
 
 ### Docs
-- README quickstart now installs `[agent,browser]` extras and runs
-  `playwright install chromium`, and includes a real `chompute agent run`
-  invocation against arxiv to match the published demo.
+- New `docs/live-demos.md` (above), refreshed
+  `docs/claude-code-integration.md` for the new `mcp config` shape,
+  updated `docs/mcp-tools.md` with the `vision.*` section, and the
+  README quickstart now installs `[agent,browser,vision]` and runs a
+  real `chompute agent run` invocation against arxiv.
 
 ## [0.1.0] - 2026-05-12
 
@@ -132,5 +144,6 @@ Initial pre-alpha cut of Chompute Workspaces — hosted persistent AI agent work
 - **License is TBD** — source is visible for review and collaboration with explicit permission; not yet open-source. PyPI publication is deferred pending license resolution.
 - Phase 2 (BYO-fleet for regulated buyers) and tag-derived versioning (`hatch-vcs`) are tracked for future releases.
 
-[Unreleased]: https://github.com/Saharsh1005/chompute-workspaces/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Saharsh1005/chompute-workspaces/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Saharsh1005/chompute-workspaces/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Saharsh1005/chompute-workspaces/releases/tag/v0.1.0
