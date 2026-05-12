@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Saharsh1005/chompute-workspaces/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Saharsh1005/chompute-workspaces/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
+  <a href="LICENSE"><img alt="License: TBD" src="https://img.shields.io/badge/license-TBD-lightgrey.svg"></a>
   <a href="https://www.python.org/downloads/"><img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11+-blue.svg"></a>
   <a href="#status"><img alt="Status: prototype" src="https://img.shields.io/badge/status-prototype-orange.svg"></a>
 </p>
@@ -183,4 +183,4 @@ chompute-workspaces/
 
 ## License
 
-[MIT](LICENSE)
+**TBD** — see [LICENSE](LICENSE). All rights reserved by the copyright holder until a license is published.

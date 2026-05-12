@@ -7,14 +7,14 @@ name = "chompute"
 version = "0.0.1"
 description = "Hosted persistent AI agent workspaces on Apple Silicon."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = { text = "LicenseRef-Proprietary-TBD" }
 requires-python = ">=3.11"
 authors = [{ name = "Chompute" }]
 keywords = ["ai", "agents", "mcp", "apple-silicon", "runtime"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "License :: Other/Proprietary License",
     "Operating System :: MacOS",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

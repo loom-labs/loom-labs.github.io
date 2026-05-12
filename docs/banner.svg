@@ -1,57 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="chompute-workspaces — always-on AI agents on Apple Silicon">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="chompute-workspaces — always-on AI agents on Apple Silicon">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="50%" stop-color="#1e293b"/>
-      <stop offset="100%" stop-color="#0b1220"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.2" cy="0.3" r="0.7">
-      <stop offset="0%" stop-color="#5b8def" stop-opacity="0.45"/>
-      <stop offset="60%" stop-color="#5b8def" stop-opacity="0.05"/>
-      <stop offset="100%" stop-color="#5b8def" stop-opacity="0"/>
-    </radialGradient>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#5b8def" stroke-opacity="0.06" stroke-width="1"/>
-    </pattern>
+    <style>
+      .hand    { font-family: "Excalifont", "Caveat", "Comic Sans MS", "Bradley Hand", "Marker Felt", cursive; }
+      .mono    { font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", SFMono-Regular, Menlo, monospace; }
+      .ink     { fill: #1a1a1a; }
+      .muted   { fill: #5c5c5c; }
+    </style>
+
+    <!-- excalidraw-flavoured 'hand-drawn' filter: subtle displacement of clean strokes -->
+    <filter id="sketchy" x="-1%" y="-3%" width="102%" height="106%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="2" seed="11" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.8"/>
+    </filter>
   </defs>
 
-  <rect width="1280" height="320" fill="url(#bgGrad)"/>
-  <rect width="1280" height="320" fill="url(#grid)"/>
-  <rect width="1280" height="320" fill="url(#glow)"/>
+  <!-- WHITE BACKGROUND -->
+  <rect width="1280" height="360" fill="#ffffff"/>
 
-  <!-- floating workspace tiles, evoking Mac mini fleet -->
-  <g opacity="0.85">
-    <g transform="translate(900,60)">
-      <rect width="120" height="36" rx="6" fill="#1e293b" stroke="#4ade80" stroke-width="1.5"/>
-      <circle cx="14" cy="18" r="4" fill="#4ade80"/>
-      <text x="28" y="23" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#cbd5e1">mm-sf-019</text>
+  <!-- =================================================================== -->
+  <!-- SKETCHY DECORATIONS (filter applied; thick strokes; minimal color)  -->
+  <!-- =================================================================== -->
+  <g filter="url(#sketchy)" stroke="#1a1a1a" stroke-linecap="round" stroke-linejoin="round" fill="none">
+
+    <!-- thick underline beneath the wordmark (the one accent flourish) -->
+    <path d="M 92 224 C 380 218, 660 230, 940 222"
+          stroke="#ff8787" stroke-width="9" opacity="0.95"/>
+
+    <!-- three sketched Mac mini tiles, top-right (very minimal color) -->
+    <g transform="translate(1060,80)">
+      <rect x="0"  y="0"   width="170" height="46" rx="8" stroke-width="4" fill="#ffffff"/>
+      <circle cx="22" cy="23" r="5" fill="#94d82d" stroke="#1a1a1a" stroke-width="2.5"/>
     </g>
-    <g transform="translate(1050,110)">
-      <rect width="120" height="36" rx="6" fill="#1e293b" stroke="#5b8def" stroke-width="1.5"/>
-      <circle cx="14" cy="18" r="4" fill="#5b8def"/>
-      <text x="28" y="23" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#cbd5e1">mm-sf-020</text>
+    <g transform="translate(1080,138)">
+      <rect x="0"  y="0"   width="170" height="46" rx="8" stroke-width="4" fill="#ffffff"/>
+      <circle cx="22" cy="23" r="5" fill="#74c0fc" stroke="#1a1a1a" stroke-width="2.5"/>
     </g>
-    <g transform="translate(900,170)">
-      <rect width="120" height="36" rx="6" fill="#1e293b" stroke="#facc15" stroke-width="1.5"/>
-      <circle cx="14" cy="18" r="4" fill="#facc15"/>
-      <text x="28" y="23" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#cbd5e1">mm-sf-021</text>
+    <g transform="translate(1060,196)">
+      <rect x="0"  y="0"   width="170" height="46" rx="8" stroke-width="4" fill="#ffffff"/>
+      <circle cx="22" cy="23" r="5" fill="#ffd43b" stroke="#1a1a1a" stroke-width="2.5"/>
     </g>
-    <g transform="translate(1050,220)">
-      <rect width="120" height="36" rx="6" fill="#1e293b" stroke="#4ade80" stroke-width="1.5" stroke-opacity="0.6"/>
-      <circle cx="14" cy="18" r="4" fill="#4ade80" fill-opacity="0.6"/>
-      <text x="28" y="23" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#94a3b8">mm-sf-022</text>
-    </g>
+
+    <!-- a few connector squiggles between the tiles, evoking a fleet -->
+    <path d="M 1080 126 L 1100 138" stroke-width="2.5"/>
+    <path d="M 1080 184 L 1080 196" stroke-width="2.5"/>
   </g>
 
-  <!-- wordmark -->
-  <g transform="translate(80,128)">
-    <text font-family="ui-sans-serif, -apple-system, 'SF Pro Display', Inter, sans-serif" font-weight="700" font-size="64" fill="#f8fafc" letter-spacing="-1">chompute<tspan fill="#5b8def">-</tspan><tspan fill="#5b8def">workspaces</tspan></text>
-    <text y="46" font-family="ui-sans-serif, -apple-system, 'SF Pro Display', Inter, sans-serif" font-weight="500" font-size="22" fill="#cbd5e1">always-on AI agents on Apple Silicon</text>
-    <g transform="translate(0, 78)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#94a3b8">
-      <text>● persistent workspaces &#160; ● mcp-native &#160; ● data-resident</text>
-    </g>
+  <!-- =================================================================== -->
+  <!-- TEXT — no filter so labels stay crisp                                -->
+  <!-- =================================================================== -->
+
+  <!-- wordmark (cursive 'excali' font; large) -->
+  <text x="90" y="180" class="hand ink" font-size="92" font-weight="700">
+    chompute<tspan fill="#ff6b6b">-</tspan>workspaces
+  </text>
+
+  <!-- tagline -->
+  <text x="92" y="260" class="hand ink" font-size="30">
+    always-on AI agents on Apple Silicon
+  </text>
+
+  <!-- tiny bullet list of capabilities -->
+  <g class="mono muted" font-size="14">
+    <text x="92" y="300">
+      <tspan fill="#1a1a1a">●</tspan> persistent workspaces
+      &#160;&#160;
+      <tspan fill="#1a1a1a">●</tspan> mcp-native
+      &#160;&#160;
+      <tspan fill="#1a1a1a">●</tspan> data-resident
+    </text>
   </g>
 
-  <!-- subtle accent line bottom -->
-  <line x1="0" y1="319" x2="1280" y2="319" stroke="#5b8def" stroke-width="2" opacity="0.5"/>
+  <!-- labels next to the three Mac mini tiles -->
+  <g class="mono" font-size="13">
+    <text x="1100" y="108" fill="#1a1a1a">mm-sf-019</text>
+    <text x="1120" y="166" fill="#1a1a1a">mm-sf-020</text>
+    <text x="1100" y="224" fill="#1a1a1a">mm-sf-021</text>
+  </g>
 </svg>
