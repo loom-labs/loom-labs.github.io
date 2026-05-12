@@ -37,6 +37,14 @@ class ApiSettings(BaseSettings):
     idle_rate_per_hour_usd: float = 0.03
     active_rate_per_hour_usd: float = 0.08
 
+    # In local mode the API gateway owns workspace subprocesses directly so the
+    # WebSocket proxy can bridge to their stdio in-process. The hosted product
+    # turns this off and routes through the node-agent reconciler.
+    owns_workspaces: bool = True
+
+    # Filesystem root used by the in-process workspace manager.
+    workspaces_root: Path = Path.home() / ".chompute" / "workspaces"
+
 
 def get_settings() -> ApiSettings:
     """Return a fresh settings instance."""

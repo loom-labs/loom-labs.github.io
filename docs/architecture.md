@@ -84,6 +84,29 @@ Snapshots are tar streams of this directory + the memory DB, written to object s
 - **API gateway owns routing**, not DNS. Workspaces can migrate between nodes (restore-elsewhere) without DNS propagation delays.
 - **Snapshots to object storage**, not local-only. Node failure does not equal workspace loss; restore is a different-node concern.
 
+## Local mode: API gateway owns subprocesses
+
+Under the **default prototype configuration** (`CHOMPUTE_API_OWNS_WORKSPACES=true`), the API gateway spawns each workspace's MCP server directly instead of delegating to the node agent. This collapses two processes into one on a single Mac so the WebSocket proxy can bridge to subprocess stdio without a second network hop:
+
+```
+Client (Claude Code)
+    │  stdio JSON-RPC
+    ▼
+chompute mcp connect <name>     ← stdio↔WSS bridge (CLI)
+    │  WSS frames (one JSON-RPC msg per frame)
+    ▼
+chompute-api (FastAPI)          ← owns the workspace MCP subprocess
+    │  pipe (stdin/stdout)
+    ▼
+chompute-mcp-server subprocess  ← runs the actual tool implementations
+```
+
+The node-agent reconciler from `chompute.node.reconciler` becomes inactive when `owns_workspaces=true` — it's preserved as the **hosted-fleet path** (`owns_workspaces=false`), where the API gateway proxies WS frames to the node-agent's internal endpoint and the node-agent owns the subprocess.
+
+Tests reflect both modes:
+- `tests/test_ws_proxy.py` exercises the local-mode end-to-end flow with a real subprocess
+- `tests/test_node_reconciler.py` exercises the hosted-fleet reconciler with a fake API
+
 ## Open questions
 
 See `§14` of [the PRD](../../../.claude/plans/chompute-sandbox-infra--prd.md) for the live list. Critical ones for V1:

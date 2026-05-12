@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketException, status
 
 from chompute import __version__
 from chompute.api.auth import require_token
@@ -27,6 +27,7 @@ from chompute.api.models import (
     NodeRegistrationRequest,
     Workspace,
     WorkspaceListResponse,
+    WorkspaceStatus,
     WorkspaceStatusUpdate,
 )
 from chompute.api.node_registry import NodeNotFoundError, NodeRegistry
@@ -36,9 +37,12 @@ from chompute.api.storage import (
     WorkspaceNotFoundError,
     WorkspaceRegistry,
 )
+from chompute.api.subprocess_manager import WorkspaceProcessManager
+from chompute.api.ws_proxy import bridge as ws_bridge
 
 _REGISTRY_CACHE: dict[Path | None, WorkspaceRegistry] = {}
 _NODE_REGISTRY: NodeRegistry = NodeRegistry()
+_PROCESS_MANAGER: WorkspaceProcessManager | None = None
 
 
 def _registry_for(state_path: Path | None) -> WorkspaceRegistry:
@@ -47,11 +51,19 @@ def _registry_for(state_path: Path | None) -> WorkspaceRegistry:
     return _REGISTRY_CACHE[state_path]
 
 
+def _process_manager_for(root: Path) -> WorkspaceProcessManager:
+    global _PROCESS_MANAGER
+    if _PROCESS_MANAGER is None or _PROCESS_MANAGER._root != root:
+        _PROCESS_MANAGER = WorkspaceProcessManager(workspaces_root=root)
+    return _PROCESS_MANAGER
+
+
 def reset_registry_cache() -> None:
     """Clear the registry caches — used by tests for isolation."""
-    global _NODE_REGISTRY
+    global _NODE_REGISTRY, _PROCESS_MANAGER
     _REGISTRY_CACHE.clear()
     _NODE_REGISTRY = NodeRegistry()
+    _PROCESS_MANAGER = None
 
 
 def get_registry(
@@ -62,6 +74,12 @@ def get_registry(
 
 def get_node_registry() -> Generator[NodeRegistry, None, None]:
     yield _NODE_REGISTRY
+
+
+def get_process_manager(
+    settings: ApiSettings = Depends(get_settings),
+) -> Generator[WorkspaceProcessManager, None, None]:
+    yield _process_manager_for(settings.workspaces_root)
 
 
 def create_app() -> FastAPI:
@@ -80,7 +98,6 @@ def create_app() -> FastAPI:
         _: LoginRequest,
         settings: ApiSettings = Depends(get_settings),
     ) -> LoginResponse:
-        # Dev gateway accepts any login attempt and returns the static token.
         return LoginResponse(token=settings.dev_token)
 
     # ---- nodes ----
@@ -172,45 +189,61 @@ def create_app() -> FastAPI:
         response_model=Workspace,
         tags=["workspaces"],
     )
-    def workspaces_start(
+    async def workspaces_start(
         name: str,
         _: str = Depends(require_token),
+        settings: ApiSettings = Depends(get_settings),
         registry: WorkspaceRegistry = Depends(get_registry),
+        manager: WorkspaceProcessManager = Depends(get_process_manager),
     ) -> Workspace:
         try:
-            return start_workspace(name=name, registry=registry)
+            workspace = start_workspace(name=name, registry=registry)
         except WorkspaceNotFoundError as exc:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
+        if settings.owns_workspaces:
+            await manager.start(name)
+            workspace = report_status(name=name, status=WorkspaceStatus.RUNNING, registry=registry)
+        return workspace
 
     @app.post(
         "/v1/workspaces/{name}/stop",
         response_model=Workspace,
         tags=["workspaces"],
     )
-    def workspaces_stop(
+    async def workspaces_stop(
         name: str,
         _: str = Depends(require_token),
+        settings: ApiSettings = Depends(get_settings),
         registry: WorkspaceRegistry = Depends(get_registry),
+        manager: WorkspaceProcessManager = Depends(get_process_manager),
     ) -> Workspace:
         try:
-            return stop_workspace(name=name, registry=registry)
+            workspace = stop_workspace(name=name, registry=registry)
         except WorkspaceNotFoundError as exc:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
+        if settings.owns_workspaces:
+            await manager.stop(name)
+            workspace = report_status(name=name, status=WorkspaceStatus.STOPPED, registry=registry)
+        return workspace
 
     @app.delete(
         "/v1/workspaces/{name}",
         status_code=status.HTTP_204_NO_CONTENT,
         tags=["workspaces"],
     )
-    def workspaces_destroy(
+    async def workspaces_destroy(
         name: str,
         _: str = Depends(require_token),
+        settings: ApiSettings = Depends(get_settings),
         registry: WorkspaceRegistry = Depends(get_registry),
+        manager: WorkspaceProcessManager = Depends(get_process_manager),
     ) -> None:
+        if settings.owns_workspaces and manager.is_running(name):
+            await manager.stop(name)
         try:
             destroy_workspace(name=name, registry=registry)
         except WorkspaceNotFoundError as exc:
@@ -229,7 +262,6 @@ def create_app() -> FastAPI:
         _: str = Depends(require_token),
         registry: WorkspaceRegistry = Depends(get_registry),
     ) -> Workspace:
-        """Internal: node agent reports observed workspace status back to the API."""
         try:
             return report_status(name=name, status=body.status, registry=registry)
         except WorkspaceNotFoundError as exc:
@@ -237,4 +269,40 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
 
+    # ---- MCP WebSocket bridge ----
+
+    @app.websocket("/v1/workspaces/{name}/mcp")
+    async def workspaces_mcp(websocket: WebSocket, name: str) -> None:
+        # WebSocket auth: token in subprotocol header, query param, or Authorization header.
+        settings = get_settings()
+        token = _bearer_from_header(
+            websocket.headers.get("authorization")
+        ) or websocket.query_params.get("token")
+        if token != settings.dev_token:
+            raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="unauthorized")
+        registry = _registry_for(settings.state_path)
+        try:
+            workspace = registry.get(name)
+        except WorkspaceNotFoundError as exc:
+            raise WebSocketException(
+                code=status.WS_1003_UNSUPPORTED_DATA, reason="unknown"
+            ) from exc
+        if workspace.status != WorkspaceStatus.RUNNING:
+            raise WebSocketException(
+                code=status.WS_1013_TRY_AGAIN_LATER,
+                reason=f"workspace status is {workspace.status.value}",
+            )
+        manager = _process_manager_for(settings.workspaces_root)
+        await websocket.accept()
+        await ws_bridge(websocket, name, manager)
+
     return app
+
+
+def _bearer_from_header(header: str | None) -> str | None:
+    if not header:
+        return None
+    scheme, _, value = header.partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    return value.strip() or None

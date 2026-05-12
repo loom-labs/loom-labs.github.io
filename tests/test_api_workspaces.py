@@ -16,6 +16,9 @@ def isolated_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
     state_file = tmp_path / "state.json"
     monkeypatch.setenv("CHOMPUTE_API_STATE_PATH", str(state_file))
     monkeypatch.setenv("CHOMPUTE_API_DEV_TOKEN", "test-token")
+    # Route-handler tests exercise the desired-state machine only; the in-process
+    # subprocess manager is covered by tests/test_ws_proxy.py end-to-end.
+    monkeypatch.setenv("CHOMPUTE_API_OWNS_WORKSPACES", "false")
     reset_registry_cache()
     yield
     reset_registry_cache()
@@ -106,10 +109,12 @@ def test_lifecycle_transitions(client: TestClient, auth: dict[str, str]) -> None
     payload = {"name": "lifecycle", "region": "local"}
     client.post("/v1/workspaces", json=payload, headers=auth)
 
+    # owns_workspaces=False (this fixture): start sets desired status to STARTING;
+    # the node-agent reconciler is what would transition to RUNNING in production.
     started = client.post("/v1/workspaces/lifecycle/start", headers=auth).json()
     assert started["status"] == "starting"
 
-    # Node agent reports back "running" via the internal endpoint.
+    # Simulate the node agent reporting back.
     reported = client.post(
         "/v1/internal/workspaces/lifecycle/status",
         json={"status": "running"},

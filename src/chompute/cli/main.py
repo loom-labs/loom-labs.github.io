@@ -7,6 +7,7 @@ import typer
 from chompute import __version__
 from chompute.cli.auth import auth_app
 from chompute.cli.inspect import inspect_workspace
+from chompute.cli.mcp import mcp_app
 from chompute.cli.workspace import workspace_app
 
 app = typer.Typer(
@@ -16,6 +17,18 @@ app = typer.Typer(
 )
 app.add_typer(auth_app, name="auth")
 app.add_typer(workspace_app, name="workspace")
+app.add_typer(mcp_app, name="mcp")
+
+
+@app.command("mcp-config")
+def mcp_config_shortcut(
+    name: str = typer.Argument(..., help="Workspace name to configure."),
+    client: str = typer.Option("claude-code", "--client", help="Client to target."),
+) -> None:
+    """Shortcut for ``chompute mcp config``."""
+    from chompute.cli.mcp import write_mcp_config
+
+    write_mcp_config(name=name, client=client, config_path=None)
 
 
 @app.command("inspect")

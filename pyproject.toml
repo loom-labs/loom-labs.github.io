@@ -93,6 +93,8 @@ ignore = [
 # FastAPI's `Depends(...)` in argument defaults is the documented idiom.
 "src/chompute/api/app.py" = ["B008"]
 "src/chompute/api/auth.py" = ["B008"]
+# Typer uses the same pattern with `typer.Option(...)` in argument defaults.
+"src/chompute/cli/*.py" = ["B008"]
 
 [tool.ruff.format]
 quote-style = "double"

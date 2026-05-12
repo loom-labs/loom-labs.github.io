@@ -77,7 +77,7 @@ def test_full_workspace_flow(cli_env: int) -> None:
 
     start = runner.invoke(cli_app, ["workspace", "start", "demo"])
     assert start.exit_code == 0
-    assert "starting" in start.output
+    assert "running" in start.output
 
     inspect = runner.invoke(cli_app, ["inspect", "demo"])
     assert inspect.exit_code == 0
