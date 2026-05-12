@@ -24,10 +24,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CHOMPUTE_BRIDGE_DEBUG=1` env flag for stderr instrumentation of bridge
   stdin/stdout/WS at each hop — debugging a future regression is one env
   var away.
+- `chompute mcp connect` now exits with code 1 (instead of 0) when the
+  bridge cannot reach the workspace, so cron / CI wrappers see the
+  failure.
+- `_emit_jsonrpc_error` falls back to text stdout when `sys.stdout.buffer`
+  is missing, so the bridge stays callable under Typer's `CliRunner`
+  (which captures stdout into an `io.StringIO`).
+- `ws_proxy.bridge` race: `manager.get(name)` + `manager.stdout_queue(name)`
+  could race a stop/restart between the two calls. Subprocess manager now
+  exposes `attach(name) -> (proc, queue)` that returns both under one
+  lock.
+- `chompute.cli.agent._ws_call` now raises on JSON-RPC errors and on
+  response/request id mismatches for protocol-level calls (`initialize`,
+  `tools/list`); `tools/call` opts out so per-tool failures still flow
+  back to the model as `is_error: True` results.
+
+### Changed
+- `chompute.cli.agent._ws_url` was a duplicate of `chompute.cli.mcp._ws_url_for`.
+  Both now use the shared `chompute.cli.client.workspace_mcp_url` helper.
+- `chompute.mcp.server` now asserts at startup that every handler in
+  `build_handlers()` has a matching entry in `_TOOL_DEFINITIONS` and
+  vice-versa, so tool-registry drift fails fast instead of silently
+  surfacing tools without schemas.
+- `chompute.__init__` no longer re-exports `PackageNotFoundError` into
+  the public namespace. `__all__ = ["__version__"]` makes the surface
+  explicit.
 
 ### Added
 - `tests/test_cli_mcp_bridge.py`: end-to-end bridge spawn + initialize
   round-trip + back-to-back-session regression for the orphan-reader fix.
+- `tests/test_cli_agent.py`: unit tests for `_ws_call` strict / lax error
+  paths.
+- `tests/test_mcp_server.py`: regression for the
+  `_assert_tool_definitions_match_handlers` startup check.
 
 ### Docs
 - README quickstart now installs `[agent,browser]` extras and runs

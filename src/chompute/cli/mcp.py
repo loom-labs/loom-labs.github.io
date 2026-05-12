@@ -14,7 +14,7 @@ import websockets
 from websockets.sync.client import connect as ws_connect
 
 from chompute.cli import config as cli_config
-from chompute.cli.client import ApiClient, ApiError
+from chompute.cli.client import ApiClient, ApiError, workspace_mcp_url
 from chompute.cli.render import console, error
 
 mcp_app = typer.Typer(help="MCP transport + integration helpers.", no_args_is_help=True)
@@ -93,20 +93,13 @@ def connect(
     if not cfg.is_authenticated:
         _emit_jsonrpc_error("not authenticated — run `chompute auth login`")
         raise typer.Exit(code=1)
-    url = _ws_url_for(cfg.api_url, name)
+    url = workspace_mcp_url(cfg.api_url, name)
     try:
-        _run_bridge(url, cfg.token or "")
+        ok = _run_bridge(url, cfg.token or "")
     except KeyboardInterrupt:  # pragma: no cover
         raise typer.Exit(code=0) from None
-
-
-def _ws_url_for(api_url: str, name: str) -> str:
-    base = api_url.rstrip("/")
-    if base.startswith("https://"):
-        base = "wss://" + base[len("https://") :]
-    elif base.startswith("http://"):
-        base = "ws://" + base[len("http://") :]
-    return f"{base}/v1/workspaces/{name}/mcp"
+    if not ok:
+        raise typer.Exit(code=1)
 
 
 # JSON-RPC internal error code used when the bridge cannot reach the API.
@@ -136,21 +129,35 @@ def _emit_jsonrpc_error(message: str) -> None:
         "id": None,
         "error": {"code": _INTERNAL_ERROR, "message": message},
     }
-    sys.stdout.buffer.write((json.dumps(payload) + "\n").encode("utf-8"))
-    sys.stdout.buffer.flush()
+    _write_stdout_line(json.dumps(payload))
     print(f"chompute mcp connect: {message}", file=sys.stderr, flush=True)
 
 
-def _run_bridge(url: str, token: str) -> None:
+def _write_stdout_line(line: str) -> None:
+    """Write ``line`` + ``\\n`` to stdout, preferring binary to bypass TextIOWrapper.
+
+    Falls back to ``sys.stdout.write`` when ``.buffer`` is absent (Typer's
+    ``CliRunner`` captures stdout into an ``io.StringIO`` with no ``.buffer``
+    attribute, so the binary path would raise ``AttributeError`` under tests
+    that capture CLI output).
+    """
+    payload = line + "\n"
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is not None:
+        buffer.write(payload.encode("utf-8"))
+        buffer.flush()
+    else:
+        sys.stdout.write(payload)
+        sys.stdout.flush()
+
+
+def _run_bridge(url: str, token: str) -> bool:
     """Bridge stdio to the workspace MCP WebSocket using sync I/O.
 
-    The async ``loop.run_in_executor(sys.stdin.readline)`` variant this
-    replaced silently dropped Claude Code's initialize frame because the
-    TextIOWrapper on stdin buffered the line behind a decode-state machine.
-    Binary ``sys.stdin.buffer`` reads + a sync ``websockets.sync.client``
-    connection are the same pattern as ``chompute agent run`` and
-    ``examples/research-agent/smoke.py``. Connection failures emit a
-    JSON-RPC error to stdout so the MCP client can surface the reason.
+    Returns ``True`` on a clean exit (WS closed naturally), ``False`` if the
+    bridge couldn't reach the workspace. The caller maps the boolean to the
+    process exit code so cron/CI callers can distinguish failed-to-start
+    from healthy-then-disconnect.
     """
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     _debug(f"connecting to {url}")
@@ -161,7 +168,7 @@ def _run_bridge(url: str, token: str) -> None:
             f"cannot reach workspace at {url}: {exc}. "
             f"Confirm `chompute-api` is running and the workspace is started."
         )
-        return
+        return False
 
     _debug("ws open — starting pumps")
     stop_event = threading.Event()
@@ -181,6 +188,7 @@ def _run_bridge(url: str, token: str) -> None:
             ws.close()
         except Exception:  # pragma: no cover - close is best-effort
             pass
+    return True
 
 
 def _pump_stdin_to_ws(ws: Any, stop_event: threading.Event) -> None:
@@ -207,16 +215,15 @@ def _pump_stdin_to_ws(ws: Any, stop_event: threading.Event) -> None:
 
 
 def _pump_ws_to_stdout(ws: Any, stop_event: threading.Event) -> None:
-    """Forward ``ws`` frames to binary stdout (flushed per line) until closure."""
+    """Forward ``ws`` frames to stdout (flushed per line) until closure."""
     try:
         for message in ws:
             if stop_event.is_set():
                 return
             text = message if isinstance(message, str) else message.decode("utf-8")
-            payload = text.rstrip("\n") + "\n"
-            _debug(f"ws -> stdout ({len(payload)} bytes)")
-            sys.stdout.buffer.write(payload.encode("utf-8"))
-            sys.stdout.buffer.flush()
+            line = text.rstrip("\n")
+            _debug(f"ws -> stdout ({len(line) + 1} bytes)")
+            _write_stdout_line(line)
     except websockets.ConnectionClosed:
         _debug("ws closed by peer")
         return

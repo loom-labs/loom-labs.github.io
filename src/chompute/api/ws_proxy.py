@@ -30,8 +30,7 @@ _QUEUE_POLL_SECONDS = 0.25
 
 async def bridge(websocket: WebSocket, name: str, manager: WorkspaceProcessManager) -> None:
     """Pump bytes between a connected WebSocket and the workspace MCP subprocess."""
-    proc = manager.get(name)
-    stdout_queue = manager.stdout_queue(name)
+    proc, stdout_queue = manager.attach(name)
     assert proc.stdin is not None
 
     # Drain any responses left over from a previous WS session — otherwise the

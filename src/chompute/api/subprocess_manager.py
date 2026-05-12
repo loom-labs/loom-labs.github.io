@@ -189,6 +189,17 @@ class WorkspaceProcessManager:
         On lazy spawn the per-workspace egress allowlist is fetched via the
         :class:`EgressLookup` callback so the policy isn't dropped.
         """
+        proc, _ = self.attach(name)
+        return proc
+
+    def attach(self, name: str) -> tuple[subprocess.Popen[bytes], queue.Queue[bytes]]:
+        """Lazy-spawn and return the ``Popen`` + stdout queue under one lock.
+
+        Returning both atomically prevents the race where a caller's
+        ``get(name)`` succeeds, the workspace is stopped/restarted before its
+        next call, and ``stdout_queue(name)`` then raises
+        ``WorkspaceProcessNotRunning`` non-deterministically.
+        """
         if not self.is_running(name):
             allowlist = self._egress_lookup(name) if self._egress_lookup else None
             self.start(name, egress_allowlist=allowlist)
@@ -196,19 +207,7 @@ class WorkspaceProcessManager:
             entry = self._entries.get(name)
         if entry is None or entry.proc.poll() is not None:
             raise WorkspaceProcessNotRunning(name)
-        return entry.proc
-
-    def stdout_queue(self, name: str) -> queue.Queue[bytes]:
-        """Return the persistent stdout queue for ``name``.
-
-        WS proxy callers must drain stale entries on attach so a previous
-        session's late response isn't delivered to the new client.
-        """
-        with self._lock:
-            entry = self._entries.get(name)
-        if entry is None or entry.proc.poll() is not None:
-            raise WorkspaceProcessNotRunning(name)
-        return entry.stdout_queue
+        return entry.proc, entry.stdout_queue
 
     def stop_all(self) -> None:
         with self._lock:

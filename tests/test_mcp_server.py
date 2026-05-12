@@ -8,6 +8,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+from chompute.mcp import server as mcp_server
+
 
 def _rpc(
     process: subprocess.Popen[str], request_id: int, method: str, params: dict[str, Any]
@@ -185,3 +189,20 @@ def test_memory_search_returns_hits(tmp_path: Path) -> None:
     finally:
         proc.terminate()
         proc.wait(timeout=3)
+
+
+def test_tool_definitions_cover_every_handler(tmp_path: Path) -> None:
+    """``_assert_tool_definitions_match_handlers`` catches handler/schema drift."""
+    handlers = mcp_server.build_handlers(tmp_path)
+    # No drift on main — the call should be a no-op.
+    mcp_server._assert_tool_definitions_match_handlers(handlers)
+
+    handlers_missing_schema = dict(handlers)
+    handlers_missing_schema["new.invented.tool"] = lambda _: None
+    with pytest.raises(RuntimeError, match="missing_schema"):
+        mcp_server._assert_tool_definitions_match_handlers(handlers_missing_schema)
+
+    handlers_missing_one = dict(handlers)
+    handlers_missing_one.pop("shell.exec")
+    with pytest.raises(RuntimeError, match="missing_handler"):
+        mcp_server._assert_tool_definitions_match_handlers(handlers_missing_one)

@@ -8,6 +8,7 @@ WebSocket round-trip is exercised without burning real API credit.
 from __future__ import annotations
 
 import copy
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,8 +24,9 @@ from chompute.cli.agent import (
     _mcp_to_provider_name,
     _run_agent,
     _to_tool_result,
-    _ws_url,
+    _ws_call,
 )
+from chompute.cli.client import workspace_mcp_url
 from tests.conftest import HTTPX_TEST_TIMEOUT_SECONDS, running_api
 
 # --- Unit tests ----------------------------------------------------------
@@ -37,14 +39,18 @@ def test_mcp_to_provider_name_replaces_dots() -> None:
     assert _mcp_to_provider_name("memory_set") == "memory_set"
 
 
-def test_ws_url_translates_http_and_strips_trailing_slash() -> None:
-    assert _ws_url("http://127.0.0.1:8000", "demo") == "ws://127.0.0.1:8000/v1/workspaces/demo/mcp"
+def test_workspace_mcp_url_translates_http_and_strips_trailing_slash() -> None:
+    """Shared helper — both ``mcp connect`` and ``agent run`` depend on this shape."""
     assert (
-        _ws_url("https://chompute.example.com", "research")
+        workspace_mcp_url("http://127.0.0.1:8000", "demo")
+        == "ws://127.0.0.1:8000/v1/workspaces/demo/mcp"
+    )
+    assert (
+        workspace_mcp_url("https://chompute.example.com", "research")
         == "wss://chompute.example.com/v1/workspaces/research/mcp"
     )
     # Trailing slash on the API URL must not double up.
-    assert _ws_url("http://127.0.0.1:8000/", "demo").startswith("ws://127.0.0.1:8000/v1/")
+    assert workspace_mcp_url("http://127.0.0.1:8000/", "demo").startswith("ws://127.0.0.1:8000/v1/")
 
 
 def test_to_tool_result_unwraps_success_envelope() -> None:
@@ -69,6 +75,43 @@ def test_to_tool_result_marks_jsonrpc_error_as_is_error() -> None:
     block = _to_tool_result("tool_xyz", response)
     assert block["is_error"] is True
     assert "'path' must be a string" in block["content"]
+
+
+class _StubWs:
+    """Minimal duck-typed stand-in for a sync ``ClientConnection``."""
+
+    def __init__(self, response: dict[str, Any]) -> None:
+        self._response = response
+        self.sent: list[str] = []
+
+    def send(self, payload: str) -> None:
+        self.sent.append(payload)
+
+    def recv(self) -> str:
+        return json.dumps(self._response)
+
+
+def test_ws_call_strict_raises_on_jsonrpc_error() -> None:
+    ws = _StubWs(
+        {"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "boom"}},
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        _ws_call(ws, 1, "initialize", {})
+
+
+def test_ws_call_strict_raises_on_id_mismatch() -> None:
+    ws = _StubWs({"jsonrpc": "2.0", "id": 99, "result": {}})
+    with pytest.raises(RuntimeError, match="out-of-order"):
+        _ws_call(ws, 1, "initialize", {})
+
+
+def test_ws_call_lax_returns_error_envelope_for_tool_calls() -> None:
+    """``raise_on_error=False`` lets ``tools/call`` errors bubble to ``_to_tool_result``."""
+    ws = _StubWs(
+        {"jsonrpc": "2.0", "id": 5, "error": {"code": -32602, "message": "bad arg"}},
+    )
+    response = _ws_call(ws, 5, "tools/call", {}, raise_on_error=False)
+    assert response["error"]["message"] == "bad arg"
 
 
 def test_to_tool_result_marks_server_is_error_envelope() -> None:
@@ -178,7 +221,7 @@ def test_run_agent_drives_tool_use_loop(agent_env: tuple[str, str, Path]) -> Non
     api_url, token, workspaces_root = agent_env
     config = AgentConfig(
         workspace_name="demo",
-        workspace_mcp_url=_ws_url(api_url, "demo"),
+        workspace_mcp_url=workspace_mcp_url(api_url, "demo"),
         api_token=token,
         prompt="write notes.md and read it back",
         api_key="sk-test",
@@ -219,11 +262,8 @@ def test_run_agent_drives_tool_use_loop(agent_env: tuple[str, str, Path]) -> Non
     written = workspaces_root / "demo" / "disk" / "notes.md"
     assert written.exists(), f"expected {written} to exist"
     assert written.read_text() == "hello agent"
-
-    # Reach back into the captured calls — they live on the FakeMessages we
-    # already created via the factory closure.
-    factory_client = factory("sk-test")  # not the same instance; rebuild for assertion shape
-    assert isinstance(factory_client, FakeAnthropic)
+    # Call-introspection lives in test_run_agent_records_three_calls_and_history;
+    # this test asserts the side-effect (file on disk) only.
 
 
 @pytest.mark.e2e
@@ -259,7 +299,7 @@ def test_run_agent_records_three_calls_and_history(agent_env: tuple[str, str, Pa
 
     config = AgentConfig(
         workspace_name="demo",
-        workspace_mcp_url=_ws_url(api_url, "demo"),
+        workspace_mcp_url=workspace_mcp_url(api_url, "demo"),
         api_token=token,
         prompt="write a.txt",
         api_key="sk-test",
@@ -288,7 +328,7 @@ def test_run_agent_raises_when_max_turns_exhausted(agent_env: tuple[str, str, Pa
     api_url, token, _ = agent_env
     config = AgentConfig(
         workspace_name="demo",
-        workspace_mcp_url=_ws_url(api_url, "demo"),
+        workspace_mcp_url=workspace_mcp_url(api_url, "demo"),
         api_token=token,
         prompt="loop forever",
         api_key="sk-test",

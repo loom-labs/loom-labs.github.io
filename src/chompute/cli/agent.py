@@ -31,7 +31,7 @@ import typer
 from websockets.sync.client import connect as ws_connect
 
 from chompute.cli import config as cli_config
-from chompute.cli.client import ApiClient, ApiError
+from chompute.cli.client import ApiClient, ApiError, workspace_mcp_url
 from chompute.cli.render import console, error, info, success
 
 __all__ = [
@@ -39,7 +39,6 @@ __all__ = [
     "_mcp_to_provider_name",
     "_run_agent",
     "_to_tool_result",
-    "_ws_url",
     "agent_app",
 ]
 
@@ -110,7 +109,7 @@ def run(
 
     agent_config = AgentConfig(
         workspace_name=workspace_obj.name,
-        workspace_mcp_url=_ws_url(cfg.api_url, workspace_obj.name),
+        workspace_mcp_url=workspace_mcp_url(cfg.api_url, workspace_obj.name),
         api_token=cfg.token,
         prompt=prompt,
         api_key=api_key,
@@ -206,6 +205,7 @@ def _run_agent(
                     next_id,
                     "tools/call",
                     {"name": mcp_name, "arguments": arguments},
+                    raise_on_error=False,
                 )
                 next_id += 1
                 tool_results.append(_to_tool_result(block.id, rpc_response))
@@ -253,13 +253,40 @@ def _print_final_text(blocks: list[Any]) -> None:
     success("agent finished")
 
 
-def _ws_call(ws: Any, request_id: int, method: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Send a JSON-RPC request and return the parsed response."""
+def _ws_call(
+    ws: Any,
+    request_id: int,
+    method: str,
+    params: dict[str, Any],
+    *,
+    raise_on_error: bool = True,
+) -> dict[str, Any]:
+    """Send a JSON-RPC request and return the parsed response.
+
+    Always asserts the response id matches the request id so an out-of-order
+    or misrouted frame fails loudly instead of cascading into a ``KeyError``
+    on a missing ``result`` field. ``raise_on_error`` raises on protocol
+    errors for protocol-level calls (``initialize``, ``tools/list``); tool
+    calls disable it so server-side tool failures can be passed back to the
+    model as ``is_error: True`` results rather than killing the loop.
+    """
     payload = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
     ws.send(json.dumps(payload))
     raw = ws.recv()
     text = raw if isinstance(raw, str) else raw.decode("utf-8")
     result: dict[str, Any] = json.loads(text)
+    response_id = result.get("id")
+    if response_id != request_id:
+        raise RuntimeError(
+            f"workspace MCP returned response id {response_id!r} for request "
+            f"id {request_id!r} ({method}) — out-of-order or wrong client"
+        )
+    if raise_on_error and "error" in result:
+        err = result["error"]
+        raise RuntimeError(
+            f"workspace MCP returned error on {method}: "
+            f"{err.get('message', err)} (code={err.get('code')})"
+        )
     return result
 
 
@@ -289,16 +316,6 @@ def _to_provider_tools(
 def _mcp_to_provider_name(mcp_name: str) -> str:
     """``shell.exec`` → ``shell_exec`` — Anthropic disallows dots in tool names."""
     return mcp_name.replace(".", "_")
-
-
-def _ws_url(api_url: str, workspace_name: str) -> str:
-    """Translate ``http(s)://...`` → ``ws(s)://...`` and append the MCP path."""
-    base = api_url.rstrip("/")
-    if base.startswith("https://"):
-        base = "wss://" + base[len("https://") :]
-    elif base.startswith("http://"):
-        base = "ws://" + base[len("http://") :]
-    return f"{base}/v1/workspaces/{workspace_name}/mcp"
 
 
 def _to_tool_result(tool_use_id: str, rpc_response: dict[str, Any]) -> dict[str, Any]:

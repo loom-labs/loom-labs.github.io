@@ -429,6 +429,26 @@ def dispatch(
     raise jsonrpc.JsonRpcError(jsonrpc.METHOD_NOT_FOUND, f"unknown method: {method}")
 
 
+def _assert_tool_definitions_match_handlers(handlers: dict[str, ToolHandler]) -> None:
+    """Crash at startup if ``_TOOL_DEFINITIONS`` drifts from ``build_handlers``.
+
+    The two structures are the authoritative tool surface: handlers run code,
+    ``_TOOL_DEFINITIONS`` ships schemas to the model. If they diverge silently
+    a tool either becomes invisible to clients or callable without a schema.
+    Fail fast — at process start — so the regression can't reach production.
+    """
+    declared = {tool["name"] for tool in _TOOL_DEFINITIONS}
+    implemented = set(handlers.keys())
+    missing_schema = implemented - declared
+    missing_handler = declared - implemented
+    if missing_schema or missing_handler:
+        raise RuntimeError(
+            "chompute MCP tool registry drift detected: "
+            f"missing_schema={sorted(missing_schema)} "
+            f"missing_handler={sorted(missing_handler)}"
+        )
+
+
 def serve(
     workspace_name: str,
     workspace_dir: Path,
@@ -437,6 +457,7 @@ def serve(
 ) -> None:
     policy = egress_policy or parse_env(os.environ.get("CHOMPUTE_EGRESS_ALLOWLIST"))
     handlers = build_handlers(workspace_dir, memory_db=memory_db, egress_policy=policy)
+    _assert_tool_definitions_match_handlers(handlers)
     for request in jsonrpc.read_requests():
         try:
             result = dispatch(request.method, request.params, handlers, workspace_name)

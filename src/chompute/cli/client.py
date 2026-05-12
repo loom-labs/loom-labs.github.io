@@ -27,6 +27,21 @@ class ApiError(RuntimeError):
         self.detail = detail
 
 
+def workspace_mcp_url(api_url: str, name: str) -> str:
+    """Translate the API's ``http(s)://...`` base into the workspace MCP ``ws(s)://...`` URL.
+
+    Centralised so ``chompute mcp connect`` and ``chompute agent run`` (and
+    any future client) share one URL shape — keeping the path in two places
+    invites silent drift the next time the endpoint moves.
+    """
+    base = api_url.rstrip("/")
+    if base.startswith("https://"):
+        base = "wss://" + base[len("https://") :]
+    elif base.startswith("http://"):
+        base = "ws://" + base[len("http://") :]
+    return f"{base}/v1/workspaces/{name}/mcp"
+
+
 class ApiClient:
     """Synchronous client used by Typer command handlers."""
 
