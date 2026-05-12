@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from chompute.api.models import (
+    BillingPeriodResponse,
     CreateWorkspaceRequest,
     LoginResponse,
     Snapshot,
@@ -93,6 +94,10 @@ class ApiClient:
 
     def restore_workspace(self, name: str, tag: str) -> None:
         self._request("POST", f"/v1/workspaces/{name}/restore", json={"tag": tag})
+
+    def get_billing(self) -> BillingPeriodResponse:
+        response = self._request("GET", "/v1/billing")
+        return BillingPeriodResponse.model_validate(response.json())
 
 
 def _extract_detail(response: httpx.Response) -> str:

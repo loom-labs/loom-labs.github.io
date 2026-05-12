@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Generator
 from pathlib import Path
 
@@ -64,10 +65,21 @@ def _registry_for(state_path: Path | None) -> WorkspaceRegistry:
     return _REGISTRY_CACHE[state_path]
 
 
-def _process_manager_for(root: Path) -> WorkspaceProcessManager:
+def _process_manager_for(
+    root: Path, state_path: Path | None = None
+) -> WorkspaceProcessManager:
     global _PROCESS_MANAGER
     if _PROCESS_MANAGER is None or _PROCESS_MANAGER._root != root:
-        _PROCESS_MANAGER = WorkspaceProcessManager(workspaces_root=root)
+
+        def _egress_lookup(name: str) -> list[str] | None:
+            try:
+                return _registry_for(state_path).get(name).egress_allowlist
+            except Exception:
+                return None
+
+        _PROCESS_MANAGER = WorkspaceProcessManager(
+            workspaces_root=root, egress_lookup=_egress_lookup
+        )
     return _PROCESS_MANAGER
 
 
@@ -100,7 +112,7 @@ def get_node_registry() -> Generator[NodeRegistry, None, None]:
 def get_process_manager(
     settings: ApiSettings = Depends(get_settings),
 ) -> Generator[WorkspaceProcessManager, None, None]:
-    yield _process_manager_for(settings.workspaces_root)
+    yield _process_manager_for(settings.workspaces_root, settings.state_path)
 
 
 def get_snapshot_storage(
@@ -230,7 +242,11 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
         if settings.owns_workspaces:
-            manager.start(name, egress_allowlist=workspace.egress_allowlist)
+            # Subprocess spawn blocks for the duration of Popen.fork+exec,
+            # offload it so the event loop stays responsive.
+            await asyncio.to_thread(
+                manager.start, name, egress_allowlist=workspace.egress_allowlist
+            )
             workspace = report_status(name=name, status=WorkspaceStatus.RUNNING, registry=registry)
         return workspace
 
@@ -253,7 +269,9 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
         if settings.owns_workspaces:
-            manager.stop(name)
+            # Stop can block up to ``timeout`` seconds on SIGTERM grace —
+            # offload so the event loop doesn't stall.
+            await asyncio.to_thread(manager.stop, name)
             workspace = report_status(name=name, status=WorkspaceStatus.STOPPED, registry=registry)
         return workspace
 
@@ -262,7 +280,7 @@ def create_app() -> FastAPI:
         status_code=status.HTTP_204_NO_CONTENT,
         tags=["workspaces"],
     )
-    def workspaces_destroy(
+    async def workspaces_destroy(
         name: str,
         _: str = Depends(require_token),
         settings: ApiSettings = Depends(get_settings),
@@ -270,7 +288,7 @@ def create_app() -> FastAPI:
         manager: WorkspaceProcessManager = Depends(get_process_manager),
     ) -> None:
         if settings.owns_workspaces and manager.is_running(name):
-            manager.stop(name)
+            await asyncio.to_thread(manager.stop, name)
         try:
             destroy_workspace(name=name, registry=registry)
         except WorkspaceNotFoundError as exc:
@@ -396,13 +414,22 @@ def create_app() -> FastAPI:
 
     @app.websocket("/v1/workspaces/{name}/mcp")
     async def workspaces_mcp(websocket: WebSocket, name: str) -> None:
-        # WebSocket auth: token in subprotocol header, query param, or Authorization header.
+        # WebSocket auth: Authorization header only. The ?token=... query param
+        # fallback was dropped because tokens in URLs leak via access logs,
+        # browser history, and Referer headers.
         settings = get_settings()
-        token = _bearer_from_header(
-            websocket.headers.get("authorization")
-        ) or websocket.query_params.get("token")
+        token = _bearer_from_header(websocket.headers.get("authorization"))
         if token != settings.dev_token:
             raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="unauthorized")
+        if not settings.owns_workspaces:
+            # Hosted mode would proxy WS frames to the node-agent endpoint
+            # owning this workspace's subprocess. That path lives outside the
+            # prototype — return a clean 503-equivalent instead of bridging to
+            # an API-side manager that doesn't own anything.
+            raise WebSocketException(
+                code=status.WS_1011_INTERNAL_ERROR,
+                reason="ws bridge is only available in owns_workspaces=true mode",
+            )
         registry = _registry_for(settings.state_path)
         try:
             workspace = registry.get(name)

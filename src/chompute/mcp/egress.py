@@ -60,9 +60,9 @@ class EgressPolicy:
         )
 
     def check_argv(self, argv: list[str]) -> EgressDecision:
-        """Inspect tokens for ``http(s)://`` URLs and reject the first denied host."""
+        """Inspect tokens for ``http(s)://`` URLs (case-insensitive) and reject the first denied host."""
         for token in argv:
-            if token.startswith(("http://", "https://")):
+            if token.lower().startswith(("http://", "https://")):
                 decision = self.check_url(token)
                 if not decision.allowed:
                     return decision
@@ -72,10 +72,20 @@ class EgressPolicy:
 def parse_env(value: str | None) -> EgressPolicy:
     """Parse the ``CHOMPUTE_EGRESS_ALLOWLIST`` env value.
 
-    Empty / unset → unrestricted. Comma-separated → restricted allowlist.
-    Use a single value of ``""`` (explicit empty list) to deny all egress.
+    Semantics:
+    - Unset (``None``): unrestricted (allow-all).
+    - Explicit empty string (``""``): deny-all — useful for air-gapped
+      workspaces. Set this when you want zero egress.
+    - Comma-separated hosts: restricted allowlist. ``*.example.com`` matches
+      any subdomain.
+
+    Whitespace around commas is tolerated; empty entries are dropped so
+    ``"arxiv.org, ,anthropic.com"`` parses to ``["arxiv.org", "anthropic.com"]``.
     """
     if value is None:
         return EgressPolicy(allowlist=None)
-    entries = list(value.split(","))
-    return EgressPolicy(allowlist=entries)
+    # Explicit empty string == deny-all.
+    if not value:
+        return EgressPolicy(allowlist=[])
+    entries = [e.strip() for e in value.split(",")]
+    return EgressPolicy(allowlist=[e for e in entries if e])

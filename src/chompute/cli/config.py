@@ -31,12 +31,19 @@ def _resolve_path(path: Path | None) -> Path:
 
 
 def load(path: Path | None = None) -> CliConfig:
-    """Read config from disk; return defaults if the file is missing."""
+    """Read config from disk; return defaults if the file is missing or corrupt.
+
+    Corrupt TOML returns a fresh ``CliConfig()`` rather than crashing so the
+    CLI stays usable — re-running ``chompute auth login`` will overwrite.
+    """
     target = _resolve_path(path)
     if not target.exists():
         return CliConfig()
-    data = tomllib.loads(target.read_text())
-    auth = data.get("auth", {})
+    try:
+        data = tomllib.loads(target.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return CliConfig()
+    auth = data.get("auth", {}) if isinstance(data, dict) else {}
     return CliConfig(
         api_url=auth.get("api_url", DEFAULT_API_URL),
         token=auth.get("token"),
@@ -52,7 +59,7 @@ def save(config: CliConfig, path: Path | None = None) -> None:
     }
     if config.token is not None:
         payload["auth"]["token"] = config.token
-    target.write_bytes(tomli_w.dumps(payload).encode("utf-8"))
+    target.write_text(tomli_w.dumps(payload), encoding="utf-8")
 
 
 def clear(path: Path | None = None) -> None:

@@ -35,11 +35,13 @@ def create_workspace(
 ) -> Workspace:
     """Allocate a workspace on a node, persist it, return the record."""
     region = request.region or settings.default_region
+    public_host, public_port, public_scheme = settings.public_address()
     assignment = assign_node(
         workspace_name=request.name,
         region=region,
-        api_host=settings.host,
-        api_port=settings.port,
+        public_host=public_host,
+        public_port=public_port,
+        public_scheme=public_scheme,
         node_registry=node_registry,
     )
     workspace = Workspace(

@@ -39,7 +39,7 @@ Per-workspace persistent Chromium context. Cookies and localStorage live under `
 
 ## `memory`
 
-sqlite + FTS5 per workspace, with the porter tokenizer (so `agent` matches `agents`). One DB per workspace at `<workspace>/memory.db`, captured by snapshots.
+sqlite + FTS5 per workspace, with the porter tokenizer (so `agent` matches `agents`). The DB lives inside the workspace disk at `disk/.chompute-memory.db`, so snapshots capture it alongside the rest of the filesystem state.
 
 | Method | Signature |
 |---|---|

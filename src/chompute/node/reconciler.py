@@ -34,11 +34,27 @@ class Reconciler:
         except Exception:  # pragma: no cover - network errors are transient
             logger.exception("reconciler: failed to fetch workspaces")
             return
+        names_for_node = {ws.name for ws in workspaces if ws.node_id == self.node_id}
         for ws in workspaces:
             if ws.node_id != self.node_id:
                 continue
             self._reconcile_one(ws)
+        self._stop_orphans(names_for_node)
         self._reap_dead_processes()
+
+    def _stop_orphans(self, names_for_node: set[str]) -> None:
+        """Kill subprocesses for workspaces no longer assigned to this node.
+
+        Covers the DELETE /v1/workspaces/{name} path: the workspace disappears
+        from the API's list, so we tear down the local MCP server rather than
+        leaving it running forever.
+        """
+        orphans = [name for name in self.processes if name not in names_for_node]
+        for name in orphans:
+            logger.info("reconciler: stopping orphan workspace %s", name)
+            handle = self.processes.pop(name, None)
+            if handle is not None:
+                stop_mcp_server(handle)
 
     def _reconcile_one(self, ws: Workspace) -> None:
         if ws.status == WorkspaceStatus.STARTING:

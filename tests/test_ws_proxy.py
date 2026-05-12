@@ -3,37 +3,15 @@
 from __future__ import annotations
 
 import json
-import threading
-import time
 from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
 import pytest
-import uvicorn
 from websockets.sync.client import connect
 
 from chompute.api.app import create_app, reset_registry_cache
-
-
-@contextmanager
-def _running_api(port: int) -> Iterator[None]:
-    config = uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="error")
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    for _ in range(50):
-        try:
-            httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1.0)
-            break
-        except httpx.HTTPError:
-            time.sleep(0.05)
-    try:
-        yield
-    finally:
-        server.should_exit = True
-        thread.join(timeout=2)
+from tests.conftest import HTTPX_TEST_TIMEOUT_SECONDS, running_api
 
 
 @pytest.fixture
@@ -43,9 +21,8 @@ def ws_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[st
     monkeypatch.setenv("CHOMPUTE_API_STATE_PATH", str(state_path))
     monkeypatch.setenv("CHOMPUTE_API_DEV_TOKEN", "ws-token")
     monkeypatch.setenv("CHOMPUTE_API_WORKSPACES_ROOT", str(workspaces_root))
-    port = 28800
     reset_registry_cache()
-    with _running_api(port):
+    with running_api(create_app()) as port:
         api_url = f"http://127.0.0.1:{port}"
         # Register a node + create + start a workspace via the HTTP API.
         headers = {"Authorization": "Bearer ws-token"}
@@ -53,13 +30,19 @@ def ws_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[st
             f"{api_url}/v1/nodes/register",
             json={"id": "mm-local-01", "region": "local"},
             headers=headers,
+            timeout=HTTPX_TEST_TIMEOUT_SECONDS,
         ).raise_for_status()
         httpx.post(
             f"{api_url}/v1/workspaces",
             json={"name": "demo", "region": "local"},
             headers=headers,
+            timeout=HTTPX_TEST_TIMEOUT_SECONDS,
         ).raise_for_status()
-        httpx.post(f"{api_url}/v1/workspaces/demo/start", headers=headers).raise_for_status()
+        httpx.post(
+            f"{api_url}/v1/workspaces/demo/start",
+            headers=headers,
+            timeout=HTTPX_TEST_TIMEOUT_SECONDS,
+        ).raise_for_status()
         yield api_url, "ws-token"
 
 

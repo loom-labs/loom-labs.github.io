@@ -27,11 +27,17 @@ def assign_node(
     *,
     workspace_name: str,
     region: str,
-    api_host: str,
-    api_port: int,
+    public_host: str,
+    public_port: int,
+    public_scheme: str,
     node_registry: NodeRegistry,
 ) -> NodeAssignment:
-    """Pick a live node in ``region`` and build the workspace's MCP endpoint URL."""
+    """Pick a live node in ``region`` and build a client-facing MCP endpoint URL.
+
+    The URL uses ``public_host``/``public_port`` rather than the bind address so
+    the value is meaningful when the API listens on ``0.0.0.0`` or behind a
+    reverse proxy.
+    """
     candidates = [n for n in node_registry.list_live() if n.region == region]
     if not candidates:
         raise NoAvailableNodeError(
@@ -39,5 +45,7 @@ def assign_node(
         )
     # Pick the most recently heartbeated node — proxies for "least likely to vanish".
     node = max(candidates, key=lambda n: n.last_heartbeat_at)
-    endpoint = f"ws://{api_host}:{api_port}/v1/workspaces/{workspace_name}/mcp"
+    endpoint = (
+        f"{public_scheme}://{public_host}:{public_port}/v1/workspaces/{workspace_name}/mcp"
+    )
     return NodeAssignment(node_id=node.id, mcp_endpoint=endpoint)

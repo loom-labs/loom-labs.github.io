@@ -140,3 +140,21 @@ def test_idempotent_start_for_already_running(
     reconciler.tick()
 
     assert patched_lifecycle["spawned"] == ["demo"]
+
+
+def test_deleted_workspace_is_stopped_as_orphan(
+    tmp_path: Path, patched_lifecycle: dict[str, Any]
+) -> None:
+    ws = _make_workspace("demo", WorkspaceStatus.STARTING)
+    api = _FakeApi(workspaces=[ws])
+    reconciler = Reconciler(node_id="mm-test", workspaces_root=tmp_path, api=api)  # type: ignore[arg-type]
+
+    reconciler.tick()
+    assert "demo" in reconciler.processes
+
+    # Simulate DELETE /v1/workspaces/demo — the API no longer lists it.
+    api.workspaces = []
+    reconciler.tick()
+
+    assert "demo" not in reconciler.processes
+    assert "demo" in patched_lifecycle["stopped"]

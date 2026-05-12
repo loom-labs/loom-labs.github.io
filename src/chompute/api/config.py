@@ -24,6 +24,13 @@ class ApiSettings(BaseSettings):
     port: int = 8000
     log_level: str = "info"
 
+    # Public address surfaced to clients in workspace.mcp_endpoint. Defaults to
+    # ``host``/``port`` (fine for local dev with 127.0.0.1) but the hosted
+    # product binds to 0.0.0.0 and needs an externally-resolvable address here.
+    public_host: str | None = None
+    public_port: int | None = None
+    public_scheme: str = "ws"  # "wss" for production TLS deployments
+
     # Dev auth: any login attempt returns this token. Real auth comes later.
     dev_token: str = "dev-local-token"
 
@@ -48,6 +55,12 @@ class ApiSettings(BaseSettings):
     # Where the local-dir snapshot backend writes tarballs. The hosted product
     # swaps in an S3-compatible :class:`SnapshotStorage` implementation.
     snapshots_root: Path = Path.home() / ".chompute" / "snapshots"
+
+    def public_address(self) -> tuple[str, int, str]:
+        """Resolve (host, port, scheme) for client-facing workspace URLs."""
+        host = self.public_host or ("127.0.0.1" if self.host in ("0.0.0.0", "::") else self.host)
+        port = self.public_port if self.public_port is not None else self.port
+        return host, port, self.public_scheme
 
 
 def get_settings() -> ApiSettings:

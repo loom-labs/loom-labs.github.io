@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import httpx
 import typer
 from rich.table import Table
 
-from chompute.api.models import BillingPeriodResponse
 from chompute.cli import config as cli_config
-from chompute.cli.client import ApiError
+from chompute.cli.client import ApiClient, ApiError
 from chompute.cli.render import console, error
 
 
@@ -18,18 +16,11 @@ def show_billing() -> None:
         error("not authenticated — run `chompute auth login`")
         raise typer.Exit(code=1)
 
-    url = f"{cfg.api_url.rstrip('/')}/v1/billing"
     try:
-        response = httpx.get(
-            url,
-            headers={"Authorization": f"Bearer {cfg.token}"},
-            timeout=10.0,
-        )
-        response.raise_for_status()
-    except httpx.HTTPError as exc:
-        raise ApiError(getattr(exc.response, "status_code", 0), str(exc)) from exc
-
-    period = BillingPeriodResponse.model_validate(response.json())
+        period = ApiClient(cfg).get_billing()
+    except ApiError as exc:
+        error(str(exc))
+        raise typer.Exit(code=1) from exc
 
     if not period.workspaces:
         console.print("[dim]no workspaces — nothing to bill yet[/dim]")

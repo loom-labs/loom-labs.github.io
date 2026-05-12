@@ -19,17 +19,19 @@ This writes a workspace-scoped MCP server entry to `~/.config/claude-code/mcp-se
 
 ```json
 {
-  "name": "chompute:research-agent",
-  "type": "websocket",
-  "url": "ws://127.0.0.1:8765/ws/research-agent",
-  "auth": {
-    "type": "bearer",
-    "token": "<workspace-scoped token>"
+  "mcpServers": {
+    "chompute:research-agent": {
+      "type": "stdio",
+      "command": "/path/to/python",
+      "args": ["-m", "chompute.cli.main", "mcp", "connect", "research-agent"]
+    }
   }
 }
 ```
 
-The token is scoped to one workspace and rotates if you call `mcp-config` again. Revoke a token with `chompute auth revoke --workspace <name>`.
+Claude Code launches the stdio MCP server (`chompute mcp connect`), which in turn opens a WebSocket to the API gateway and proxies JSON-RPC frames. The bearer token is read from `~/.chompute/config.toml` and sent via the `Authorization: Bearer ...` header — **never** in the URL — so it doesn't leak via access logs or browser history.
+
+Revoke a token with `chompute auth logout` and re-run `chompute mcp config ...` after a fresh login.
 
 ## Verifying the connection
 

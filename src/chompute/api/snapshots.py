@@ -40,10 +40,13 @@ def snapshot_workspace(
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         disk = workspace_dir / "disk"
         if disk.exists():
+            # memory.db now lives inside disk/.chompute-memory.db so a single
+            # tar.add captures both filesystem state and keyed memory.
             tar.add(disk, arcname="disk")
-        memory_db = workspace_dir / "memory.db"
-        if memory_db.exists():
-            tar.add(memory_db, arcname="memory.db")
+        legacy_memory_db = workspace_dir / "memory.db"
+        if legacy_memory_db.exists():
+            # Pre-migration snapshots still get the parent-level memory.db.
+            tar.add(legacy_memory_db, arcname="memory.db")
     payload = buf.getvalue()
     key = _snapshot_key(workspace_name, tag)
     storage.put(key, payload)

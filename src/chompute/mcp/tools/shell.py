@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 from dataclasses import dataclass
@@ -13,6 +14,11 @@ from chompute.mcp.egress import EgressPolicy
 DEFAULT_TIMEOUT_SECONDS = 30.0
 MAX_OUTPUT_BYTES = 256 * 1024
 EGRESS_BLOCKED_EXIT_CODE = 126
+CWD_OUTSIDE_WORKSPACE_EXIT_CODE = 126
+
+
+class CwdEscapeError(ValueError):
+    """Raised when ``cwd`` resolves outside the workspace root."""
 
 
 @dataclass(frozen=True)
@@ -42,6 +48,22 @@ class ShellTool:
         self._workspace_dir = workspace_dir
         self._egress = egress_policy or EgressPolicy(allowlist=None)
 
+    def _resolve_cwd(self, cwd: str | None) -> Path:
+        """Resolve ``cwd`` as workspace-relative; reject paths that escape.
+
+        Absolute ``cwd`` arguments (e.g. ``/etc``) are stripped to relative
+        before joining so the workspace root is never bypassed. Symlinks that
+        resolve outside the workspace are also blocked.
+        """
+        if not cwd:
+            return self._workspace_dir
+        relative = cwd.lstrip("/")
+        candidate = (self._workspace_dir / relative).resolve()
+        workspace_root = self._workspace_dir.resolve()
+        if candidate != workspace_root and workspace_root not in candidate.parents:
+            raise CwdEscapeError(f"cwd '{cwd}' resolves outside workspace root")
+        return candidate
+
     def exec(
         self,
         cmd: str,
@@ -53,8 +75,9 @@ class ShellTool:
 
         Commands run with ``shell=False`` (tokenized via ``shlex``) inside
         ``workspace_dir`` unless an explicit ``cwd`` is supplied. ``env`` is
-        merged onto the parent environment; ``timeout`` defaults to 30s and
-        output is truncated at :data:`MAX_OUTPUT_BYTES`.
+        merged onto the parent environment (caller keys win on conflict).
+        ``timeout`` defaults to 30s and output is truncated at
+        :data:`MAX_OUTPUT_BYTES`.
 
         When an egress allowlist is configured, the argv is scanned for
         ``http(s)://`` URLs and rejected if any host is not on the list. The
@@ -71,14 +94,20 @@ class ShellTool:
                 stderr=decision.reason,
                 exit_code=EGRESS_BLOCKED_EXIT_CODE,
             )
-        work_cwd = (self._workspace_dir / cwd).resolve() if cwd else self._workspace_dir
+        try:
+            work_cwd = self._resolve_cwd(cwd)
+        except CwdEscapeError as exc:
+            return ShellResult(
+                stdout="",
+                stderr=str(exc),
+                exit_code=CWD_OUTSIDE_WORKSPACE_EXIT_CODE,
+            )
+        merged_env = {**os.environ, **(env or {})}
         try:
             completed = subprocess.run(
                 argv,
                 cwd=work_cwd,
-                env={**dict(env or {}), **{"PATH": "/usr/bin:/bin:/usr/local/bin"}}
-                if env is None
-                else {**dict(env)},
+                env=merged_env,
                 capture_output=True,
                 text=True,
                 timeout=timeout,

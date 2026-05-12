@@ -133,5 +133,5 @@ exclude_lines = [
     "pragma: no cover",
     "if TYPE_CHECKING:",
     "raise NotImplementedError",
-    "if __name__ == .__main__.:",
+    'if __name__ == "__main__":',
 ]

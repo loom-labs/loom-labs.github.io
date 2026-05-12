@@ -18,4 +18,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chompute mcp connect <name>` — stdio↔WSS bridge for Claude Code
 - `chompute mcp-config <name> --client claude-code` — writes Claude Code MCP server entry
 
-[Unreleased]: https://github.com/Saharsh1005/chompute-workspaces/compare/HEAD...HEAD
+[Unreleased]: https://github.com/Saharsh1005/chompute-workspaces/commits/main/

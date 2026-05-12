@@ -41,13 +41,15 @@ class JsonRpcError(Exception):
         self.data = data
 
 
-def read_requests(stream: TextIO = sys.stdin) -> Iterator[Request]:
+def read_requests(stream: TextIO | None = None) -> Iterator[Request]:
     """Yield one :class:`Request` per line read from ``stream``.
 
-    Malformed JSON lines emit a parse-error response on stdout immediately and
-    do not interrupt the generator.
+    Malformed lines emit a parse-error response (with ``id: null``) immediately
+    and do not interrupt the generator. Stream defaults are resolved at call
+    time so the function plays well with pytest's stdout capture.
     """
-    for raw in stream:
+    src = stream if stream is not None else sys.stdin
+    for raw in src:
         line = raw.strip()
         if not line:
             continue
@@ -74,7 +76,9 @@ def read_requests(stream: TextIO = sys.stdin) -> Iterator[Request]:
         yield Request(id=payload.get("id"), method=method, params=params)
 
 
-def write_result(request_id: int | str | None, result: Any, stream: TextIO = sys.stdout) -> None:
+def write_result(
+    request_id: int | str | None, result: Any, stream: TextIO | None = None
+) -> None:
     """Write a successful JSON-RPC response."""
     if request_id is None:
         return  # notification, no response
@@ -86,17 +90,25 @@ def write_error(
     code: int,
     message: str,
     data: Any | None = None,
-    stream: TextIO = sys.stdout,
+    stream: TextIO | None = None,
 ) -> None:
-    """Write a JSON-RPC error response."""
-    if request_id is None:
-        return
+    """Write a JSON-RPC error response.
+
+    Per the JSON-RPC 2.0 spec, parse errors and invalid-request errors **must**
+    be emitted with ``id: null`` so the client knows the server couldn't
+    extract one. ``None`` here is rendered as ``null`` in the response.
+
+    Callers that have a request object should suppress this for notifications
+    (where ``id`` was intentionally absent) — see ``server.serve`` for the
+    notification check.
+    """
     error: dict[str, Any] = {"code": code, "message": message}
     if data is not None:
         error["data"] = data
     _emit({"jsonrpc": "2.0", "id": request_id, "error": error}, stream)
 
 
-def _emit(payload: dict[str, Any], stream: TextIO) -> None:
-    stream.write(json.dumps(payload, separators=(",", ":")) + "\n")
-    stream.flush()
+def _emit(payload: dict[str, Any], stream: TextIO | None) -> None:
+    out = stream if stream is not None else sys.stdout
+    out.write(json.dumps(payload, separators=(",", ":")) + "\n")
+    out.flush()

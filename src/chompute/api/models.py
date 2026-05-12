@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class WorkspaceStatus(StrEnum):
@@ -64,6 +64,23 @@ class CreateWorkspaceRequest(BaseModel):
     name: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9-]*$")
     region: str | None = None
     egress_allowlist: list[str] | None = None
+
+    @field_validator("egress_allowlist")
+    @classmethod
+    def _normalise_allowlist(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned: list[str] = []
+        for raw in value:
+            if not isinstance(raw, str):
+                raise ValueError("egress_allowlist entries must be strings")
+            entry = raw.strip().lower()
+            if not entry:
+                continue  # silently drop empty / whitespace-only entries
+            if any(ch.isspace() for ch in entry):
+                raise ValueError(f"egress_allowlist entry '{raw!s}' contains whitespace")
+            cleaned.append(entry)
+        return cleaned
 
 
 class WorkspaceListResponse(BaseModel):

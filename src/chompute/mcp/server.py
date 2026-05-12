@@ -35,8 +35,12 @@ ToolHandler = Callable[[dict[str, Any]], Any]
 
 
 def _default_memory_path(workspace_dir: Path) -> Path:
-    """``memory.db`` lives next to ``disk/`` so it's captured by snapshots."""
-    return workspace_dir.parent / "memory.db"
+    """``memory.db`` lives inside the workspace disk so snapshots capture it.
+
+    Using a leading-dot filename keeps it out of normal ``filesystem.list("/")``
+    results while still being a regular file the agent could enumerate if asked.
+    """
+    return workspace_dir / ".chompute-memory.db"
 
 
 def build_handlers(
@@ -98,7 +102,13 @@ def build_handlers(
 
     def memory_search(p: dict[str, Any]) -> Any:
         query = _require_str(p, "query")
-        limit = int(p.get("limit", 10))
+        raw_limit = p.get("limit", 10)
+        try:
+            limit = int(raw_limit) if not isinstance(raw_limit, bool) else 10
+        except (TypeError, ValueError) as exc:
+            raise jsonrpc.JsonRpcError(
+                jsonrpc.INVALID_PARAMS, f"'limit' must be an integer, got {raw_limit!r}"
+            ) from exc
         return [h.to_dict() for h in memory.search(query, limit=limit)]
 
     browser = BrowserTool(workspace_dir, egress_policy=egress_policy)
@@ -221,7 +231,9 @@ def serve(
         try:
             result = dispatch(request.method, request.params, handlers, workspace_name)
         except jsonrpc.JsonRpcError as err:
-            jsonrpc.write_error(request.id, err.code, err.message, err.data)
+            # Notifications (id is None) must not receive a response per spec.
+            if not request.is_notification:
+                jsonrpc.write_error(request.id, err.code, err.message, err.data)
             continue
         jsonrpc.write_result(request.id, result)
 

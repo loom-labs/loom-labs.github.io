@@ -14,6 +14,10 @@ from pathlib import Path
 from typing import Any
 
 
+MAX_LIMIT = 100
+DEFAULT_LIMIT = 10
+
+
 @dataclass(frozen=True)
 class MemoryHit:
     key: str
@@ -22,6 +26,18 @@ class MemoryHit:
 
     def to_dict(self) -> dict[str, Any]:
         return {"key": self.key, "value": self.value, "score": self.score}
+
+
+def _escape_like(value: str) -> str:
+    """Escape ``%``, ``_``, and ``\\`` so they're matched literally with ESCAPE '\\\\'."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _normalise_limit(limit: int) -> int:
+    """Clamp ``limit`` into a safe positive range."""
+    if not isinstance(limit, int) or limit <= 0:
+        return DEFAULT_LIMIT
+    return min(limit, MAX_LIMIT)
 
 
 class MemoryTool:
@@ -83,16 +99,17 @@ class MemoryTool:
         with self._connect() as conn:
             if prefix:
                 rows = conn.execute(
-                    "SELECT key FROM kv WHERE key LIKE ? || '%' ORDER BY key",
-                    (prefix,),
+                    "SELECT key FROM kv WHERE key LIKE ? ESCAPE '\\' ORDER BY key",
+                    (_escape_like(prefix) + "%",),
                 ).fetchall()
             else:
                 rows = conn.execute("SELECT key FROM kv ORDER BY key").fetchall()
             return [r["key"] for r in rows]
 
-    def search(self, query: str, limit: int = 10) -> list[MemoryHit]:
+    def search(self, query: str, limit: int = DEFAULT_LIMIT) -> list[MemoryHit]:
         if not query.strip():
             return []
+        bounded_limit = _normalise_limit(limit)
         with self._connect() as conn:
             try:
                 rows = conn.execute(
@@ -103,18 +120,19 @@ class MemoryTool:
                     ORDER BY score
                     LIMIT ?
                     """,
-                    (query, limit),
+                    (query, bounded_limit),
                 ).fetchall()
             except sqlite3.OperationalError:
-                # Malformed FTS5 expression — fall back to LIKE for resilience.
+                # Malformed FTS5 expression — fall back to escaped LIKE substring
+                # match so a wildcard-y user query doesn't blow up the agent.
                 rows = conn.execute(
                     """
                     SELECT key, value, 0.0 AS score
                     FROM kv
-                    WHERE value LIKE ?
+                    WHERE value LIKE ? ESCAPE '\\'
                     LIMIT ?
                     """,
-                    (f"%{query}%", limit),
+                    (f"%{_escape_like(query)}%", bounded_limit),
                 ).fetchall()
             # bm25 returns lower-is-better; flip sign so larger = better.
             return [

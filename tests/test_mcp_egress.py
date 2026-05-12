@@ -44,11 +44,26 @@ def test_parse_env_none_means_unrestricted() -> None:
     assert parse_env(None).is_unrestricted is True
 
 
-def test_parse_env_comma_list() -> None:
-    policy = parse_env("arxiv.org,*.anthropic.com")
+def test_parse_env_empty_string_means_deny_all() -> None:
+    policy = parse_env("")
+    assert policy.is_unrestricted is False
+    assert policy.allowlist == []
+    assert policy.host_allowed("anything.com") is False
+
+
+def test_parse_env_comma_list_trims_whitespace_and_empties() -> None:
+    policy = parse_env("arxiv.org, ,*.anthropic.com")
     assert policy.host_allowed("arxiv.org") is True
     assert policy.host_allowed("api.anthropic.com") is True
     assert policy.host_allowed("google.com") is False
+    assert "" not in (policy.allowlist or [])
+
+
+def test_check_argv_case_insensitive_scheme() -> None:
+    policy = EgressPolicy(allowlist=["arxiv.org"])
+    decision = policy.check_argv(["curl", "HTTPS://EVIL.EXAMPLE.COM/x"])
+    assert decision.allowed is False
+    assert decision.blocked_host == "evil.example.com"
 
 
 def test_shell_blocks_disallowed_url(tmp_path: Path) -> None:
