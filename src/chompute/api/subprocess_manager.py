@@ -45,8 +45,16 @@ class WorkspaceProcessManager:
             proc = self._processes.get(name)
         return proc is not None and proc.poll() is None
 
-    def start(self, name: str) -> subprocess.Popen[bytes]:
-        """Spawn the MCP server for ``name`` if it isn't already running."""
+    def start(
+        self,
+        name: str,
+        egress_allowlist: list[str] | None = None,
+    ) -> subprocess.Popen[bytes]:
+        """Spawn the MCP server for ``name`` if it isn't already running.
+
+        ``egress_allowlist`` is exported as ``CHOMPUTE_EGRESS_ALLOWLIST`` on the
+        subprocess environment for the MCP server's shell-tool enforcement.
+        """
         with self._lock:
             existing = self._processes.get(name)
             if existing is not None and existing.poll() is None:
@@ -58,6 +66,12 @@ class WorkspaceProcessManager:
         disk.mkdir(parents=True, exist_ok=True)
         logs.mkdir(parents=True, exist_ok=True)
         log_path = logs / "mcp-server.log"
+
+        env = os.environ.copy()
+        if egress_allowlist is not None:
+            env["CHOMPUTE_EGRESS_ALLOWLIST"] = ",".join(egress_allowlist)
+        else:
+            env.pop("CHOMPUTE_EGRESS_ALLOWLIST", None)
 
         proc = subprocess.Popen(
             [
@@ -73,6 +87,7 @@ class WorkspaceProcessManager:
             stdout=subprocess.PIPE,
             stderr=log_path.open("ab"),
             bufsize=0,
+            env=env,
         )
         with self._lock:
             self._processes[name] = proc

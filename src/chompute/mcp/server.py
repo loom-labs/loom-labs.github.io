@@ -6,17 +6,22 @@ Run as a subprocess of the node agent:
 
 PR4 wraps this in WebSocket transport via the API gateway. The protocol
 surface intentionally mirrors the methods documented in ``docs/mcp-tools.md``.
+
+Egress is allowlist-checked when ``CHOMPUTE_EGRESS_ALLOWLIST`` is set on the
+subprocess environment (comma-separated hosts). Unset → unrestricted.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from chompute import __version__
 from chompute.mcp import jsonrpc
+from chompute.mcp.egress import EgressPolicy, parse_env
 from chompute.mcp.tools.filesystem import (
     FilesystemTool,
     FileTooLargeError,
@@ -33,8 +38,12 @@ def _default_memory_path(workspace_dir: Path) -> Path:
     return workspace_dir.parent / "memory.db"
 
 
-def build_handlers(workspace_dir: Path, memory_db: Path | None = None) -> dict[str, ToolHandler]:
-    shell = ShellTool(workspace_dir)
+def build_handlers(
+    workspace_dir: Path,
+    memory_db: Path | None = None,
+    egress_policy: EgressPolicy | None = None,
+) -> dict[str, ToolHandler]:
+    shell = ShellTool(workspace_dir, egress_policy=egress_policy)
     fs = FilesystemTool(workspace_dir)
     memory = MemoryTool(memory_db or _default_memory_path(workspace_dir))
 
@@ -163,8 +172,14 @@ def dispatch(
     raise jsonrpc.JsonRpcError(jsonrpc.METHOD_NOT_FOUND, f"unknown method: {method}")
 
 
-def serve(workspace_name: str, workspace_dir: Path, memory_db: Path | None = None) -> None:
-    handlers = build_handlers(workspace_dir, memory_db=memory_db)
+def serve(
+    workspace_name: str,
+    workspace_dir: Path,
+    memory_db: Path | None = None,
+    egress_policy: EgressPolicy | None = None,
+) -> None:
+    policy = egress_policy or parse_env(os.environ.get("CHOMPUTE_EGRESS_ALLOWLIST"))
+    handlers = build_handlers(workspace_dir, memory_db=memory_db, egress_policy=policy)
     for request in jsonrpc.read_requests():
         try:
             result = dispatch(request.method, request.params, handlers, workspace_name)

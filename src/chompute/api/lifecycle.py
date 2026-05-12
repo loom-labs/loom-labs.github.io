@@ -55,6 +55,7 @@ def create_workspace(
         ),
         created_at=utcnow(),
         metered_at=utcnow(),
+        egress_allowlist=request.egress_allowlist,
     )
     return registry.add(workspace)
 

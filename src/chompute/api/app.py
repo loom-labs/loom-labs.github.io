@@ -205,7 +205,7 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"workspace '{name}' not found"
             ) from exc
         if settings.owns_workspaces:
-            manager.start(name)
+            manager.start(name, egress_allowlist=workspace.egress_allowlist)
             workspace = report_status(name=name, status=WorkspaceStatus.RUNNING, registry=registry)
         return workspace
 

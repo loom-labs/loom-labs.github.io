@@ -40,10 +40,18 @@ def _client() -> ApiClient:
 def create(
     name: str = typer.Argument(..., help="Workspace name (kebab-case)."),
     region: str | None = typer.Option(None, "--region", help="Override the default region."),
+    allow: list[str] = typer.Option(
+        [],
+        "--allow",
+        help="Host (or '*.example.com') the workspace may reach. Repeat to add more. "
+        "Empty list = unrestricted.",
+    ),
 ) -> None:
     client = _client()
     try:
-        workspace = client.create_workspace(name=name, region=region)
+        workspace = client.create_workspace(
+            name=name, region=region, egress_allowlist=list(allow) if allow else None
+        )
     except ApiError as exc:
         error(str(exc))
         raise typer.Exit(code=1) from exc

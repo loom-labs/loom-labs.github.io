@@ -42,6 +42,11 @@ def _render(workspace: Workspace) -> None:
         f"${pricing.active_rate_per_hour_usd:.2f}/hr active"
     )
     console.print(f"  Idle cost:    ${idle_cost:.2f} so far · projected ${projected:.2f}/mo")
+    if workspace.egress_allowlist is None:
+        console.print("  Egress:       [yellow]unrestricted[/yellow] (default)")
+    else:
+        allow = ", ".join(workspace.egress_allowlist) or "[red]deny all[/red]"
+        console.print(f"  Egress:       allow {allow}")
     console.print(f"  Created:      {workspace.created_at.isoformat()}")
     if workspace.last_active_at:
         console.print(f"  Last active:  {workspace.last_active_at.isoformat()}")

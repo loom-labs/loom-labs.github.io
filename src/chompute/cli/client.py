@@ -50,8 +50,15 @@ class ApiClient:
         response = self._request("POST", "/v1/auth/login", json={"token": token})
         return LoginResponse.model_validate(response.json())
 
-    def create_workspace(self, name: str, region: str | None) -> Workspace:
-        body = CreateWorkspaceRequest(name=name, region=region).model_dump(exclude_none=True)
+    def create_workspace(
+        self,
+        name: str,
+        region: str | None,
+        egress_allowlist: list[str] | None = None,
+    ) -> Workspace:
+        body = CreateWorkspaceRequest(
+            name=name, region=region, egress_allowlist=egress_allowlist
+        ).model_dump(exclude_none=True)
         response = self._request("POST", "/v1/workspaces", json=body)
         return Workspace.model_validate(response.json())
 

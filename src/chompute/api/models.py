@@ -38,6 +38,8 @@ class Workspace(BaseModel):
     idle_seconds: float = 0.0
     active_seconds: float = 0.0
     metered_at: datetime | None = None
+    # Egress allowlist enforced by the MCP server. None = allow-all.
+    egress_allowlist: list[str] | None = None
 
 
 class WorkspaceUsage(BaseModel):
@@ -61,6 +63,7 @@ class BillingPeriodResponse(BaseModel):
 class CreateWorkspaceRequest(BaseModel):
     name: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9-]*$")
     region: str | None = None
+    egress_allowlist: list[str] | None = None
 
 
 class WorkspaceListResponse(BaseModel):

@@ -8,8 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from chompute.mcp.egress import EgressPolicy
+
 DEFAULT_TIMEOUT_SECONDS = 30.0
 MAX_OUTPUT_BYTES = 256 * 1024
+EGRESS_BLOCKED_EXIT_CODE = 126
 
 
 @dataclass(frozen=True)
@@ -31,8 +34,13 @@ class ShellResult:
 class ShellTool:
     """Run shell commands inside the workspace's filesystem root."""
 
-    def __init__(self, workspace_dir: Path) -> None:
+    def __init__(
+        self,
+        workspace_dir: Path,
+        egress_policy: EgressPolicy | None = None,
+    ) -> None:
         self._workspace_dir = workspace_dir
+        self._egress = egress_policy or EgressPolicy(allowlist=None)
 
     def exec(
         self,
@@ -47,10 +55,22 @@ class ShellTool:
         ``workspace_dir`` unless an explicit ``cwd`` is supplied. ``env`` is
         merged onto the parent environment; ``timeout`` defaults to 30s and
         output is truncated at :data:`MAX_OUTPUT_BYTES`.
+
+        When an egress allowlist is configured, the argv is scanned for
+        ``http(s)://`` URLs and rejected if any host is not on the list. The
+        check is heuristic (V1) — a command like ``bash -c "curl ..."`` will
+        slip through; production deploys add a kernel-level rule on top.
         """
         argv = shlex.split(cmd)
         if not argv:
             return ShellResult(stdout="", stderr="empty command", exit_code=2)
+        decision = self._egress.check_argv(argv)
+        if not decision.allowed:
+            return ShellResult(
+                stdout="",
+                stderr=decision.reason,
+                exit_code=EGRESS_BLOCKED_EXIT_CODE,
+            )
         work_cwd = (self._workspace_dir / cwd).resolve() if cwd else self._workspace_dir
         try:
             completed = subprocess.run(
