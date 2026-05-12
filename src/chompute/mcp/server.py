@@ -22,14 +22,21 @@ from chompute.mcp.tools.filesystem import (
     FileTooLargeError,
     PathTraversalError,
 )
+from chompute.mcp.tools.memory import MemoryTool
 from chompute.mcp.tools.shell import ShellTool
 
 ToolHandler = Callable[[dict[str, Any]], Any]
 
 
-def build_handlers(workspace_dir: Path) -> dict[str, ToolHandler]:
+def _default_memory_path(workspace_dir: Path) -> Path:
+    """``memory.db`` lives next to ``disk/`` so it's captured by snapshots."""
+    return workspace_dir.parent / "memory.db"
+
+
+def build_handlers(workspace_dir: Path, memory_db: Path | None = None) -> dict[str, ToolHandler]:
     shell = ShellTool(workspace_dir)
     fs = FilesystemTool(workspace_dir)
+    memory = MemoryTool(memory_db or _default_memory_path(workspace_dir))
 
     def shell_exec(p: dict[str, Any]) -> Any:
         cmd = _require_str(p, "cmd")
@@ -62,6 +69,28 @@ def build_handlers(workspace_dir: Path) -> dict[str, ToolHandler]:
     def fs_exists(p: dict[str, Any]) -> Any:
         return fs.exists(_require_str(p, "path"))
 
+    def memory_set(p: dict[str, Any]) -> Any:
+        memory.set(_require_str(p, "key"), _require_str(p, "value"))
+        return {"ok": True}
+
+    def memory_get(p: dict[str, Any]) -> Any:
+        return memory.get(_require_str(p, "key"))
+
+    def memory_delete(p: dict[str, Any]) -> Any:
+        memory.delete(_require_str(p, "key"))
+        return {"ok": True}
+
+    def memory_keys(p: dict[str, Any]) -> Any:
+        prefix = p.get("prefix")
+        if prefix is not None and not isinstance(prefix, str):
+            raise jsonrpc.JsonRpcError(jsonrpc.INVALID_PARAMS, "'prefix' must be a string")
+        return memory.keys(prefix)
+
+    def memory_search(p: dict[str, Any]) -> Any:
+        query = _require_str(p, "query")
+        limit = int(p.get("limit", 10))
+        return [h.to_dict() for h in memory.search(query, limit=limit)]
+
     return {
         "shell.exec": shell_exec,
         "filesystem.read": fs_read,
@@ -70,6 +99,11 @@ def build_handlers(workspace_dir: Path) -> dict[str, ToolHandler]:
         "filesystem.list": fs_list,
         "filesystem.delete": fs_delete,
         "filesystem.exists": fs_exists,
+        "memory.set": memory_set,
+        "memory.get": memory_get,
+        "memory.delete": memory_delete,
+        "memory.keys": memory_keys,
+        "memory.search": memory_search,
     }
 
 
@@ -94,6 +128,11 @@ def tools_list() -> dict[str, Any]:
             {"name": "filesystem.list", "description": "List a directory under /workspace."},
             {"name": "filesystem.delete", "description": "Delete a file or empty directory."},
             {"name": "filesystem.exists", "description": "Check whether a path exists."},
+            {"name": "memory.set", "description": "Upsert a keyed value."},
+            {"name": "memory.get", "description": "Get a stored value by key."},
+            {"name": "memory.delete", "description": "Delete a stored value."},
+            {"name": "memory.keys", "description": "List keys (optional prefix filter)."},
+            {"name": "memory.search", "description": "FTS5 search over stored values."},
         ]
     }
 
@@ -124,8 +163,8 @@ def dispatch(
     raise jsonrpc.JsonRpcError(jsonrpc.METHOD_NOT_FOUND, f"unknown method: {method}")
 
 
-def serve(workspace_name: str, workspace_dir: Path) -> None:
-    handlers = build_handlers(workspace_dir)
+def serve(workspace_name: str, workspace_dir: Path, memory_db: Path | None = None) -> None:
+    handlers = build_handlers(workspace_dir, memory_db=memory_db)
     for request in jsonrpc.read_requests():
         try:
             result = dispatch(request.method, request.params, handlers, workspace_name)
@@ -149,8 +188,14 @@ def run() -> None:
     parser.add_argument(
         "--workspace-dir", required=True, type=Path, help="Workspace filesystem root."
     )
+    parser.add_argument(
+        "--memory-db",
+        type=Path,
+        default=None,
+        help="Override the default memory.db location.",
+    )
     args = parser.parse_args()
-    serve(args.workspace, args.workspace_dir)
+    serve(args.workspace, args.workspace_dir, memory_db=args.memory_db)
 
 
 if __name__ == "__main__":

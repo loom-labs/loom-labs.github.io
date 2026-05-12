@@ -37,9 +37,9 @@ Per-workspace persistent Chromium context. Cookies and localStorage survive snap
 | `fill` | `fill(selector: str, value: str) -> None` |
 | `screenshot` | `screenshot() -> bytes` (png) |
 
-## `memory` (Phase 2)
+## `memory`
 
-sqlite + FTS5 per workspace. Keyed values; `search` is full-text over values.
+sqlite + FTS5 per workspace, with the porter tokenizer (so `agent` matches `agents`). One DB per workspace at `<workspace>/memory.db`, captured by snapshots.
 
 | Method | Signature |
 |---|---|
@@ -49,4 +49,4 @@ sqlite + FTS5 per workspace. Keyed values; `search` is full-text over values.
 | `keys` | `keys(prefix?: str) -> list[str]` |
 | `search` | `search(query: str, limit: int = 10) -> list[MemoryHit]` |
 
-`MemoryHit` is `{ key, value, score }`.
+`MemoryHit` is `{ key, value, score }` — larger `score` = better match. Malformed FTS5 queries fall back to substring `LIKE` so an agent never gets a hard error from a bad search string.

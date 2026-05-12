@@ -112,3 +112,54 @@ def test_unknown_tool_returns_method_not_found(tmp_path: Path) -> None:
     finally:
         proc.terminate()
         proc.wait(timeout=3)
+
+
+def test_memory_set_get_round_trip(tmp_path: Path) -> None:
+    proc = _start_server(tmp_path)
+    try:
+        set_resp = _rpc(
+            proc,
+            7,
+            "tools/call",
+            {"name": "memory.set", "arguments": {"key": "paper:42", "value": "Title: Agents"}},
+        )
+        assert set_resp["result"]["content"] == {"ok": True}
+
+        get_resp = _rpc(
+            proc,
+            8,
+            "tools/call",
+            {"name": "memory.get", "arguments": {"key": "paper:42"}},
+        )
+        assert get_resp["result"]["content"] == "Title: Agents"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=3)
+
+
+def test_memory_search_returns_hits(tmp_path: Path) -> None:
+    proc = _start_server(tmp_path)
+    try:
+        for key, value in [
+            ("a", "agent runtimes are interesting"),
+            ("b", "language models think"),
+            ("c", "browsers are agents too"),
+        ]:
+            _rpc(
+                proc,
+                100 + ord(key),
+                "tools/call",
+                {"name": "memory.set", "arguments": {"key": key, "value": value}},
+            )
+        search = _rpc(
+            proc,
+            200,
+            "tools/call",
+            {"name": "memory.search", "arguments": {"query": "agent", "limit": 5}},
+        )
+        hits = {item["key"] for item in search["result"]["content"]}
+        assert {"a", "c"}.issubset(hits)
+        assert "b" not in hits
+    finally:
+        proc.terminate()
+        proc.wait(timeout=3)
