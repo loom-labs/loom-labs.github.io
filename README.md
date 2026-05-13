@@ -154,28 +154,10 @@ chompute-workspaces/
 
 **V1.1 (hardening — next)**
 
-- [ ] Sandboxed substrate decision: `sandbox-exec` profile vs Apple Container Framework — locks the isolation guarantee in §11
 - [ ] N-workspaces-per-Mac-mini packing + per-workspace resource caps
 - [ ] Live snapshots (snapshot a running workspace without stopping it)
 - [ ] Hosted-mode WS proxy through the node agent (`owns_workspaces=false` path)
 - [ ] Real per-workspace tokens (replace the static dev token)
-- [ ] Persistent state in SQLite (replace the JSON snapshot in `WorkspaceRegistry`)
-
-**Phase 2 (post-prototype)**
-
-- [ ] BYO-fleet packaging — same runtime as an on-prem installer for regulated buyers
-- [ ] Multi-region routing with workspace placement constraints
-- [ ] Local-Mac-mini inference tool (small models on unified memory, exposed as an MCP tool)
-- [ ] OAuth + org/team RBAC
-- [ ] Browsers, browsers, browsers: cookie-aware login flows, captcha-aware retries
-- [ ] First-class workspace **schedules** (cron-like wakeup triggers without keeping the laptop open)
-- [ ] **Workspace bundles** — fork a template (e.g. `research-agent`) into a new workspace in one command
-
-**Open research (PRD §14)**
-
-- [ ] Substrate isolation guarantee — sandbox-exec profile coverage, escape-test surface
-- [ ] Sandbox-minute pricing for the side-channel surface (Surface 2 in the positioning doc)
-- [ ] On-prem vs hosted billing parity — single meter, two surfaces
 
 ---
 
