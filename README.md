@@ -34,6 +34,78 @@ For AI agents, the layer above tokens is *where the agent lives*. The persistent
 
 ---
 
+## Setup
+
+Prerequisites: macOS 14+ on Apple Silicon, Python 3.11+, [`uv`](https://docs.astral.sh/uv/) or `pip`.
+
+### 1. Clone and create a virtualenv
+
+```bash
+git clone git@github.com:Saharsh1005/chompute-workspaces.git
+cd chompute-workspaces
+
+# with uv (recommended)
+uv venv && source .venv/bin/activate
+uv pip install -e ".[dev,agent,browser]"
+
+# or plain pip
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,agent,browser]"
+```
+
+Drop the `browser` extra if you don't need the Chromium MCP tool. If you keep it, install the browser binary once:
+
+```bash
+python -m playwright install chromium
+```
+
+### 2. Configure `.env`
+
+Copy the committed template and fill in real values. `.env` is gitignored; `.env.example` is committed and safe to share.
+
+```bash
+cp .env.example .env
+```
+
+Required keys (Chompute LLM routing — this is how the agent reaches inference):
+
+| Variable | What it is |
+|---|---|
+| `CHOMPUTE_DFAK_KEY` | Your Chompute API key. Request from your Chompute admin or via `app.chompute.ai`. |
+| `ANTHROPIC_BASE_URL` | Chompute's Anthropic-compat endpoint — `https://chompute-services.dragonfruit.ai/anthropic` for prod. The Anthropic SDK appends `/v1/messages` to this. |
+| `ANTHROPIC_API_KEY` | Set to `$CHOMPUTE_DFAK_KEY`. Chompute accepts the DFAK key directly as the `x-api-key` header. |
+| `CHOMPUTE_MODEL_ADVANCED` | Branded model id (default `chompute-advanced`). |
+
+> **Don't have a Chompute key yet?** Point at upstream Anthropic for an initial smoke test: set `ANTHROPIC_BASE_URL=https://api.anthropic.com`, `ANTHROPIC_API_KEY=<your sk-ant-...>`, and `CHOMPUTE_MODEL_ADVANCED=claude-sonnet-4-5`. Swap to the Chompute key when you have it — same code path.
+
+Source the env in every shell that will run a chompute process:
+
+```bash
+source .env
+```
+
+### 3. Boot the control plane
+
+Two long-running processes, each in its own terminal:
+
+```bash
+# terminal A
+chompute-api          # http://127.0.0.1:8000
+
+# terminal B
+chompute-node         # registers as 'mm-local-01'
+```
+
+### 4. Authenticate the CLI
+
+```bash
+chompute auth login --token dev-local-token
+```
+
+That's enough to run the demo below.
+
+---
+
 ## Demo
 
 ```bash
@@ -84,40 +156,6 @@ Full walkthrough (with a Python smoke client that doesn't need Claude Code):
 </p>
 
 See [docs/architecture.md](docs/architecture.md) for the full write-up and the open questions that gate V1 (substrate choice, node packing density, transport).
-
----
-
-## Quickstart
-
-Prerequisites: macOS 14+ on Apple Silicon, Python 3.11+, [uv](https://docs.astral.sh/uv/) (or `pip`).
-
-```bash
-# 1. clone and install
-git clone git@github.com:Saharsh1005/chompute-workspaces.git
-cd chompute-workspaces
-uv venv && source .venv/bin/activate
-uv pip install -e ".[dev,agent,browser]"
-# install Chromium for the browser MCP tool (skip if you won't use browser.*)
-python -m playwright install chromium
-
-# 2. start the local control plane (API + one local node)
-chompute-api &              # http://127.0.0.1:8000
-chompute-node &             # registers as 'mm-local-01'
-
-# 3. authenticate the CLI
-chompute auth login --token dev-local-token
-
-# 4. create your first workspace
-chompute workspace create research-agent --region local
-chompute workspace start research-agent
-chompute inspect research-agent
-
-# 5. drive it with the built-in agent loop
-export ANTHROPIC_API_KEY=...    # or ANTHROPIC_AUTH_TOKEN
-chompute agent run research-agent "Open arxiv.org/list/cs.AI/recent, pick 3 papers on LLM agents, save titles + URLs to /papers.md, and remember them with memory.set."
-```
-
-This brings up a **single-node prototype** of the architecture — the API gateway, the node agent, and the per-workspace MCP server all run on your Mac. Same wire protocols as the hosted product, scaled to one box.
 
 ---
 
