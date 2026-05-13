@@ -11,19 +11,32 @@
 
 # chompute-workspaces
 
-> **Always-on AI agents on Apple Silicon.** Your agent gets a home, not a session.
+> **The durable layer above the model.** Persistent agent compute on Apple Silicon.
+> Your agent gets a home, not a session.
 
-Chompute Workspaces is the runtime for **persistent AI agents** running on a Chompute Mac mini. Each workspace is a long-lived home for one agent — filesystem, memory, browser, shell — exposed over **MCP** so any agent framework (Claude Code, Cursor, LangGraph, OpenHands) can drive it.
+LLMs are I/O bound — like CPUs without DRAM, cache, or peripherals. By themselves they wait: for the next message, for a tool result, for a trigger. **Chompute** today is our multi-LLM gateway: aggregate frontier providers, route by task, ship tokens at unit prices. That's the foundation — and it works.
 
-Your laptop is the client. The Mac mini is where the agent lives. Close the laptop, fly to another city, reconnect tomorrow — the agent kept working.
+But tokens are commoditizing. The durable value isn't who serves the model; it's the layer above. The tools the model can reach. The harness it runs in. The place where the agent accumulates state.
+
+**Chompute Workspaces is that layer.** Each workspace is a long-lived home for one agent — filesystem, memory, browser, shell — exposed over **MCP** so any agent framework (Claude Code, Cursor, LangGraph, OpenHands, or our own `chompute agent` loop) can drive it.
+
+Your laptop is the client. The Mac mini is where the agent lives. Close the laptop, fly somewhere else, reconnect tomorrow — the agent kept working.
 
 ---
 
 ## Why this exists
 
-GPU clouds price for utilization. Agents are 95% waiting — for triggers, for tool results, for the next message. A 24/7 agent on AWS Bedrock + Lambda + EFS easily runs $200–400/mo because you pay for every tick. On a Mac mini at idle (~5W), the same agent amortizes to roughly $15–30/mo because you pay for the **machine-month**, not the burst.
+### The thesis
 
-That's the wedge. Mac mini idle economics + persistent state + MCP-native execution + named hardware in a region you pick.
+Inference is on its way to being a commodity. Open-source models are catching the frontier, the major providers are in a price war, and tokens are starting to look like S3 — undifferentiated infrastructure racing to zero margin. When the layer below commoditizes, value moves up the stack.
+
+For AI agents, the layer above tokens is *where the agent lives*. The persistent filesystem it writes to. The memory it accumulates. The browser it logs into. The shell it runs in. The MCP harness that exposes all of these as a contract any model can drive. That's the layer the market hasn't priced yet — and it's the layer Chompute Workspaces owns.
+
+### The economics that follow
+
+Agents are 95% waiting. Serverless platforms bill that wait. A 24/7 agent on AWS Bedrock + Lambda + EFS easily runs $200–400/mo because every tick costs. A Mac mini at idle pulls about 5W — the **machine-month** is the natural unit, not the request-second. The same agent on a Chompute workspace lands in the ballpark of $20–30/mo. Same agent. Different layer of the stack billed.
+
+That's the wedge: Apple Silicon idle economics + persistent state + MCP-native execution + named hardware in a region you pick. Built on top of the Chompute LLM gateway — one brand, both layers, one stack end to end.
 
 ---
 
@@ -174,7 +187,25 @@ chompute-workspaces/
 
 ## Status
 
-**Prototype.** APIs and CLI flags will change. Do not run production agents on this yet. Tracking the rough edges in [GitHub issues](https://github.com/Saharsh1005/chompute-workspaces/issues).
+**Prototype.** APIs and CLI flags will change. Do not run production agents on this yet. Tracking rough edges in [GitHub issues](https://github.com/Saharsh1005/chompute-workspaces/issues).
+
+---
+
+## Pricing & packaging
+
+Open for discussion. The prototype ships a working billing meter that bucketises time into **idle** and **active** seconds per workspace, with a per-workspace + grand-total view via `chompute billing`. What it *means* commercially is the part we're still figuring out — talk to us if you have a strong opinion on any of these dials:
+
+| Dial | Current direction (not committed) |
+|---|---|
+| Primary unit | **Workspace-month** — the agent has a home, you rent the home |
+| Side-channel unit | **Sandbox-minute** — for one-off compute spikes; pay for the burst |
+| Hosted vs BYO-fleet | Hosted on the Chompute Mac mini fleet by default; same runtime as an on-prem installer for regulated buyers (Phase 2) |
+| Egress costs | TBD — likely passed through with the named-host residency story attached |
+| Inference billing | Separate from workspace billing — Chompute LLM tokens metered at the gateway, not at the workspace |
+
+The numbers shown in the demo block above (`$0.03/hr idle · $0.08/hr active`) are illustrative defaults the prototype ships with, not committed prices.
+
+If you're a potential design partner — particularly if you've got a 24/7 agent workload that hurts on serverless cloud, or a residency requirement that on-prem could solve — get in touch.
 
 ---
 
