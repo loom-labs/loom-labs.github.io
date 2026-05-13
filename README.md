@@ -32,12 +32,6 @@ Inference is on its way to being a commodity. Open-source models are catching th
 
 For AI agents, the layer above tokens is *where the agent lives*. The persistent filesystem it writes to. The memory it accumulates. The browser it logs into. The shell it runs in. The MCP harness that exposes all of these as a contract any model can drive. That's the layer the market hasn't priced yet — and it's the layer Chompute Workspaces owns.
 
-### The economics that follow
-
-Agents are 95% waiting. Serverless platforms bill that wait. A 24/7 agent on AWS Bedrock + Lambda + EFS easily runs $200–400/mo because every tick costs. A Mac mini at idle pulls about 5W — the **machine-month** is the natural unit, not the request-second. The same agent on a Chompute workspace lands in the ballpark of $20–30/mo. Same agent. Different layer of the stack billed.
-
-That's the wedge: Apple Silicon idle economics + persistent state + MCP-native execution + named hardware in a region you pick. Built on top of the Chompute LLM gateway — one brand, both layers, one stack end to end.
-
 ---
 
 ## Demo
