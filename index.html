@@ -1,15 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="auto">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Loom — the runtime where agents live</title>
-  <meta name="description" content="The runtime layer above the LLM. State, tools, persistence, isolation — the substrate on which AI agents actually run.">
-  <meta property="og:title" content="Loom — the runtime where agents live">
-  <meta property="og:description" content="The runtime layer above the LLM. State, tools, persistence, isolation.">
+  <title>Loom — the agent control plane</title>
+  <meta name="description" content="Track and control the agents, tokens, users, and policies your team ships. Observability and governance for AI agents in production.">
+  <meta property="og:title" content="Loom — the agent control plane">
+  <meta property="og:description" content="Track and control the agents your team ships in production.">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#c95628">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><line x1='3' y1='1' x2='3' y2='15' stroke='%23222' stroke-width='1.5'/><line x1='8' y1='1' x2='8' y2='15' stroke='%23c95628' stroke-width='1.5'/><line x1='13' y1='1' x2='13' y2='15' stroke='%23222' stroke-width='1.5'/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><line x1='3' y1='1' x2='3' y2='15' stroke='%23888' stroke-width='1.5'/><line x1='8' y1='1' x2='8' y2='15' stroke='%23c95628' stroke-width='1.5'/><line x1='13' y1='1' x2='13' y2='15' stroke='%23888' stroke-width='1.5'/></svg>">
+
+  <script>
+    // Apply saved theme before paint to avoid flash.
+    (function () {
+      var saved = localStorage.getItem('loom-theme');
+      var theme = saved || 'auto';
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+
   <style>
     :root {
       --bg: oklch(98% 0.005 75);
@@ -17,6 +27,7 @@
       --ink-soft: oklch(45% 0.02 240);
       --ink-faint: oklch(70% 0.01 240);
       --rule: oklch(88% 0.01 240);
+      --surface: oklch(96% 0.008 75);
       --accent: oklch(58% 0.15 35);
       --accent-soft: oklch(58% 0.15 35 / 0.12);
 
@@ -27,13 +38,25 @@
       --space-section: clamp(4rem, 2rem + 6vw, 8rem);
     }
 
+    [data-theme="dark"] {
+      --bg: oklch(15% 0.01 240);
+      --ink: oklch(94% 0.005 75);
+      --ink-soft: oklch(72% 0.015 240);
+      --ink-faint: oklch(45% 0.015 240);
+      --rule: oklch(28% 0.01 240);
+      --surface: oklch(20% 0.012 240);
+      --accent: oklch(72% 0.15 40);
+      --accent-soft: oklch(72% 0.15 40 / 0.16);
+    }
+
     @media (prefers-color-scheme: dark) {
-      :root {
+      [data-theme="auto"] {
         --bg: oklch(15% 0.01 240);
         --ink: oklch(94% 0.005 75);
         --ink-soft: oklch(72% 0.015 240);
         --ink-faint: oklch(45% 0.015 240);
         --rule: oklch(28% 0.01 240);
+        --surface: oklch(20% 0.012 240);
         --accent: oklch(72% 0.15 40);
         --accent-soft: oklch(72% 0.15 40 / 0.16);
       }
@@ -49,6 +72,7 @@
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
+      transition: background-color 200ms ease, color 200ms ease;
     }
 
     body {
@@ -76,6 +100,46 @@
     }
 
     main { position: relative; z-index: 1; }
+
+    /* theme toggle */
+    .topbar {
+      position: fixed;
+      top: 1.5rem;
+      right: 1.5rem;
+      z-index: 10;
+    }
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15rem;
+      padding: 0.3rem;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      transition: border-color 200ms ease, background 200ms ease;
+    }
+    .theme-toggle:hover { border-color: var(--accent); }
+    .theme-toggle button {
+      all: unset;
+      cursor: pointer;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      transition: color 200ms ease, background 200ms ease, box-shadow 200ms ease;
+    }
+    .theme-toggle button:hover { color: var(--ink); }
+    .theme-toggle button[aria-pressed="true"] {
+      background: var(--bg);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+    [data-theme="dark"] .theme-toggle button[aria-pressed="true"] {
+      box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    }
 
     header {
       padding-top: clamp(3rem, 2rem + 4vw, 6rem);
@@ -109,16 +173,15 @@
       line-height: 1;
       letter-spacing: -0.025em;
       margin: 2rem 0 0;
-      max-width: 18ch;
+      max-width: 16ch;
     }
-
     h1 em {
       font-style: italic;
       color: var(--accent);
     }
 
     .lede {
-      max-width: 38rem;
+      max-width: 42rem;
       font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
       line-height: 1.5;
       color: var(--ink-soft);
@@ -141,48 +204,80 @@
 
     .pull {
       font-family: var(--serif);
-      font-size: clamp(1.5rem, 1rem + 2vw, 2.75rem);
-      line-height: 1.2;
+      font-size: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+      line-height: 1.25;
       letter-spacing: -0.015em;
-      max-width: 22ch;
+      max-width: 28ch;
       margin: 0;
       font-weight: 400;
     }
-
     .pull em {
       font-style: italic;
       color: var(--accent);
     }
 
-    .analogy {
+    /* track + control split */
+    .pillars {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 0.5rem 2rem;
-      margin: 3rem 0 0;
-      max-width: 40rem;
+      gap: 3rem;
+      margin-top: 0;
     }
-    @media (min-width: 560px) {
-      .analogy { grid-template-columns: 5rem 1fr; row-gap: 1.25rem; }
+    @media (min-width: 720px) {
+      .pillars { grid-template-columns: 1fr 1fr; gap: 4rem; }
     }
 
-    .analogy dt {
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      color: var(--ink-faint);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      padding-top: 0.15rem;
+    .pillar h3 {
+      font-family: var(--serif);
+      font-weight: 400;
+      font-size: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
+      letter-spacing: -0.02em;
+      margin: 0 0 0.5rem;
+      line-height: 1.1;
     }
-    .analogy dd {
-      margin: 0;
-      color: var(--ink);
-      font-size: 1.05rem;
-    }
-    .analogy dd em {
-      color: var(--accent);
+    .pillar h3 em {
       font-style: italic;
+      color: var(--accent);
     }
 
+    .pillar .lede-sm {
+      color: var(--ink-soft);
+      margin: 0 0 2rem;
+      max-width: 36ch;
+    }
+
+    .pillar ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .pillar li {
+      display: flex;
+      gap: 1rem;
+      align-items: baseline;
+      padding-block: 0.85rem;
+      border-bottom: 1px solid var(--rule);
+    }
+    .pillar li:last-child { border-bottom: none; }
+
+    .pillar li code {
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      width: 5.5rem;
+      padding-top: 0.05rem;
+    }
+
+    .pillar li span {
+      color: var(--ink);
+      font-size: 0.95rem;
+    }
+
+    /* products */
     .products {
       display: grid;
       gap: 2rem;
@@ -198,7 +293,6 @@
       border-top: 1px solid var(--rule);
       position: relative;
     }
-
     .product::before {
       content: "";
       display: block;
@@ -208,7 +302,6 @@
       position: absolute;
       top: -1px;
     }
-
     .product h3 {
       font-family: var(--mono);
       font-size: 1.05rem;
@@ -217,7 +310,6 @@
       margin: 0 0 0.5rem;
       color: var(--ink);
     }
-
     .product .status {
       display: inline-block;
       font-family: var(--mono);
@@ -230,19 +322,16 @@
       border-radius: 2px;
       margin-bottom: 1.5rem;
     }
-
     .product .status.soon {
       color: var(--ink-faint);
       background: transparent;
       border: 1px solid var(--rule);
     }
-
     .product p {
       margin: 0 0 1.75rem;
       color: var(--ink-soft);
-      max-width: 32ch;
+      max-width: 36ch;
     }
-
     .product a {
       font-family: var(--mono);
       font-size: 0.85rem;
@@ -252,45 +341,13 @@
       padding-bottom: 0.2rem;
       transition: border-color 200ms ease, color 200ms ease;
     }
-
     .product a[aria-disabled="true"] {
       color: var(--ink-faint);
       pointer-events: none;
     }
-
     .product a:hover {
       color: var(--accent);
       border-color: var(--accent);
-    }
-
-    .principles {
-      list-style: none;
-      padding: 0;
-      margin: 2rem 0 0;
-      display: grid;
-      gap: 1.5rem;
-      max-width: 44rem;
-    }
-
-    .principles li {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 0.3rem;
-    }
-    @media (min-width: 560px) {
-      .principles li { grid-template-columns: 10rem 1fr; gap: 1.5rem; }
-    }
-
-    .principles strong {
-      font-family: var(--mono);
-      font-weight: 500;
-      font-size: 0.85rem;
-      color: var(--ink);
-      letter-spacing: -0.005em;
-    }
-
-    .principles span {
-      color: var(--ink-soft);
     }
 
     footer {
@@ -305,7 +362,6 @@
       gap: 1rem;
       align-items: baseline;
     }
-
     footer a {
       color: var(--ink-soft);
       text-decoration: none;
@@ -321,63 +377,91 @@
       background: var(--accent-soft);
       color: var(--ink);
     }
-
     :focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 3px;
       border-radius: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+      }
     }
   </style>
 </head>
 <body>
   <div class="threads" aria-hidden="true"></div>
 
+  <div class="topbar">
+    <div class="theme-toggle" role="group" aria-label="Theme">
+      <button type="button" data-theme-set="light" aria-pressed="false" title="Light theme">Light</button>
+      <button type="button" data-theme-set="auto" aria-pressed="true" title="System theme">Auto</button>
+      <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark theme">Dark</button>
+    </div>
+  </div>
+
   <main>
     <header>
       <p class="mark">Loom Labs</p>
-      <h1>The runtime where agents <em>live</em>.</h1>
-      <p class="lede">If LLMs are commoditized, the value shifts up the stack. In the agent era, that value lives in the runtime around the model — the layer that gives raw inference persistent state, real tool surfaces, and a long-lived home.</p>
+      <h1>The agent <em>control plane.</em></h1>
+      <p class="lede">Track and control the agents, tokens, users, and policies your team ships in production. Observability and governance for the AI agents you actually have to operate.</p>
     </header>
 
     <section>
       <p class="label">Mission</p>
-      <p class="pull">If the LLM is the <em>CPU</em>, Loom is the <em>operating system</em>.</p>
-
-      <dl class="analogy">
-        <dt>CPU</dt>
-        <dd>Raw inference. Stateless. <em>Commoditizing fast.</em></dd>
-        <dt>OS</dt>
-        <dd>The substrate that makes the chip useful. <em>Where agency happens.</em></dd>
-      </dl>
+      <p class="pull">Every agent your team ships needs the same three things: <em>somewhere to live, someone watching, and rules it can't break.</em></p>
     </section>
 
     <section>
-      <p class="label">What we ship</p>
+      <p class="label">What Loom does</p>
+      <div class="pillars">
+        <article class="pillar">
+          <h3>Track <em>what happened.</em></h3>
+          <p class="lede-sm">Every agent run becomes a structured record. Nothing the agent did, spent, called, or reached escapes the trace.</p>
+          <ul>
+            <li><code>Agents</code><span>Sessions, lifespan, where they ran</span></li>
+            <li><code>Tokens</code><span>Input, output, cache — per session, model, user</span></li>
+            <li><code>Users</code><span>Who spawned what, scoped by org / team / key</span></li>
+            <li><code>LLMs</code><span>Which models, which providers, which gateways</span></li>
+            <li><code>Tools</code><span>Tool calls with args, results, latencies</span></li>
+            <li><code>Egress</code><span>Every host the agent reached, allowed or denied</span></li>
+          </ul>
+        </article>
+
+        <article class="pillar">
+          <h3>Control <em>what's allowed.</em></h3>
+          <p class="lede-sm">Policies as code, enforced where the agent actually runs. Audit trail on every decision, allow or deny.</p>
+          <ul>
+            <li><code>Egress</code><span>Per-workspace allowlists with wildcards</span></li>
+            <li><code>Models</code><span>Route to specific providers, fall back, cap spend</span></li>
+            <li><code>Resources</code><span>RAM, CPU, time — caps the agent can't exceed</span></li>
+            <li><code>Tools</code><span>Whitelist MCP tools per workspace, per role</span></li>
+            <li><code>Auth</code><span>Scoped tokens, org / team / project boundaries</span></li>
+            <li><code>Audit</code><span>Every policy decision, signed and queryable</span></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <p class="label">Built as two products</p>
+      <p class="pull" style="margin-bottom: 0;">One plane, two surfaces — <em>state</em> and <em>visibility</em>.</p>
       <div class="products">
         <article class="product">
           <h3>loom-workspace</h3>
           <p class="status">v0.1.0 · alpha</p>
-          <p>The agent runtime + state manager. Each workspace is a long-lived home for one agent — filesystem, memory, browser, shell. Driven over MCP.</p>
+          <p>Where agent state lives and policies are enforced. Each workspace is a long-lived, scoped, audited home for one agent — filesystem, memory, browser, tools. Driven over MCP.</p>
           <a href="https://github.com/loom-labs/loom-workspace">github.com/loom-labs/loom-workspace ↗</a>
         </article>
 
         <article class="product">
           <h3>loom-telemetry</h3>
           <p class="status soon">coming soon</p>
-          <p>Observability for agent runtimes. Sessions, token use, tool calls, egress — OpenTelemetry-shaped events from any agent runtime, not just Loom.</p>
+          <p>Where activity becomes observable. Sessions, tokens, tool calls, egress decisions — OpenTelemetry-shaped events from loom-workspace or any agent runtime you already run.</p>
           <a href="https://github.com/loom-labs/loom-telemetry" aria-disabled="true">github.com/loom-labs/loom-telemetry</a>
         </article>
       </div>
-    </section>
-
-    <section>
-      <p class="label">Principles</p>
-      <ul class="principles">
-        <li><strong>Stateful by default</strong> <span>A workspace survives stops, restarts, and node moves. Filesystem, memory, browser context — captured by snapshots.</span></li>
-        <li><strong>MCP-native</strong> <span>The workspace IS the MCP server. Drop into Claude Code, Cursor, or your own loop without an SDK.</span></li>
-        <li><strong>LLM-agnostic</strong> <span>Bring any Anthropic-Messages-compatible provider. We don't lock the brain to the body.</span></li>
-        <li><strong>Open source</strong> <span>Apache 2.0. The runtime layer above the model should not be a vendor moat.</span></li>
-      </ul>
     </section>
 
     <footer>
@@ -385,5 +469,28 @@
       <span><a href="https://github.com/loom-labs">github.com/loom-labs ↗</a></span>
     </footer>
   </main>
+
+  <script>
+    (function () {
+      var html = document.documentElement;
+      var buttons = document.querySelectorAll('[data-theme-set]');
+
+      function applyTheme(theme) {
+        html.setAttribute('data-theme', theme);
+        buttons.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', btn.dataset.themeSet === theme ? 'true' : 'false');
+        });
+        try { localStorage.setItem('loom-theme', theme); } catch (e) {}
+      }
+
+      applyTheme(html.getAttribute('data-theme') || 'auto');
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyTheme(btn.dataset.themeSet);
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
