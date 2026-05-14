@@ -277,6 +277,176 @@
       font-size: 0.95rem;
     }
 
+    /* architecture diagram */
+    .arch {
+      margin: 2rem 0 0;
+      display: grid;
+      gap: 1.25rem;
+    }
+
+    .arch-tier {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 1.25rem 1.5rem;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      background: var(--surface);
+    }
+
+    .arch-tier-label {
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      min-width: 7rem;
+    }
+
+    .arch-nodes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .arch-nodes span {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--ink);
+      padding: 0.25rem 0.6rem;
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+    }
+
+    .arch-edge {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      text-align: center;
+      padding: 0.25rem 0;
+    }
+
+    .arch-edge::before, .arch-edge::after {
+      content: "";
+      display: inline-block;
+      width: 0.5rem;
+      height: 1px;
+      background: var(--ink-faint);
+      vertical-align: middle;
+      margin: 0 0.5rem;
+      opacity: 0.6;
+    }
+
+    .arch-band {
+      padding: 1.5rem 1.5rem 1.25rem;
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      background: var(--accent-soft);
+      position: relative;
+    }
+
+    .arch-band-label {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 1.25rem;
+      padding: 0.2rem 0.5rem;
+      background: var(--bg);
+      border: 1px solid var(--accent);
+      border-radius: 2px;
+    }
+
+    .arch-band-products {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+    @media (min-width: 640px) {
+      .arch-band-products {
+        grid-template-columns: 1fr auto 1fr;
+        align-items: stretch;
+        gap: 1rem;
+      }
+    }
+
+    .arch-product {
+      padding: 1rem 1.25rem;
+      background: var(--bg);
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.3rem;
+    }
+
+    .arch-product-name {
+      font-family: var(--mono);
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .arch-product-role {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--ink-soft);
+      letter-spacing: 0.02em;
+    }
+
+    .arch-product-status {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-top: 0.4rem;
+    }
+    .arch-product-status.shipped { color: var(--accent); }
+    .arch-product-status.soon { color: var(--ink-faint); }
+
+    .arch-bridge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      padding: 0.5rem 0.25rem;
+      writing-mode: horizontal-tb;
+    }
+    @media (min-width: 640px) {
+      .arch-bridge {
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 0.25rem 0.5rem;
+      }
+    }
+
+    .arch-bridge::before { content: "←"; }
+    .arch-bridge::after { content: "→"; }
+    @media (min-width: 640px) {
+      .arch-bridge::before { content: "↑"; }
+      .arch-bridge::after { content: "↓"; }
+    }
+
+    .arch-user {
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      padding-top: 0.5rem;
+    }
+
     /* products */
     .products {
       display: grid;
@@ -441,6 +611,72 @@
             <li><code>Audit</code><span>Every policy decision, signed and queryable</span></li>
           </ul>
         </article>
+      </div>
+    </section>
+
+    <section>
+      <p class="label">Architecture</p>
+      <p class="pull">Loom sits between your <em>client</em> and the <em>LLM gateway</em> — the layer that knows what every agent did, has, and is allowed to do.</p>
+
+      <div class="arch" aria-label="Loom architecture diagram">
+        <div class="arch-tier" data-tier="llms">
+          <span class="arch-tier-label">LLMs</span>
+          <div class="arch-nodes">
+            <span>Claude</span>
+            <span>OpenAI</span>
+            <span>Moonshot</span>
+            <span>Local Qwen</span>
+            <span>…</span>
+          </div>
+        </div>
+
+        <div class="arch-edge">tokens ↓</div>
+
+        <div class="arch-tier" data-tier="gateway">
+          <span class="arch-tier-label">LLM Gateway</span>
+          <div class="arch-nodes">
+            <span>OpenRouter</span>
+            <span>LiteLLM</span>
+            <span>Portkey</span>
+            <span>Direct SDK</span>
+          </div>
+        </div>
+
+        <div class="arch-edge">requests · state ↓</div>
+
+        <div class="arch-band">
+          <span class="arch-band-label">Loom control plane</span>
+          <div class="arch-band-products">
+            <div class="arch-product">
+              <span class="arch-product-name">loom-workspace</span>
+              <span class="arch-product-role">state · policies · tools</span>
+              <span class="arch-product-status shipped">● shipped · v0.1.0</span>
+            </div>
+            <div class="arch-bridge" aria-hidden="true">
+              <span>state</span>
+              <span>info</span>
+            </div>
+            <div class="arch-product">
+              <span class="arch-product-name">loom-telemetry</span>
+              <span class="arch-product-role">sessions · tokens · audit</span>
+              <span class="arch-product-status soon">○ coming soon</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="arch-edge">MCP ↑↓</div>
+
+        <div class="arch-tier" data-tier="client">
+          <span class="arch-tier-label">Client</span>
+          <div class="arch-nodes">
+            <span>Claude Code</span>
+            <span>Cursor</span>
+            <span>OpenHands</span>
+            <span>your loop</span>
+          </div>
+        </div>
+
+        <div class="arch-user">User</div>
       </div>
     </section>
 
