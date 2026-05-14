@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loom — the runtime where agents live</title>
+  <meta name="description" content="The runtime layer above the LLM. State, tools, persistence, isolation — the substrate on which AI agents actually run.">
+  <meta property="og:title" content="Loom — the runtime where agents live">
+  <meta property="og:description" content="The runtime layer above the LLM. State, tools, persistence, isolation.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#c95628">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><line x1='3' y1='1' x2='3' y2='15' stroke='%23222' stroke-width='1.5'/><line x1='8' y1='1' x2='8' y2='15' stroke='%23c95628' stroke-width='1.5'/><line x1='13' y1='1' x2='13' y2='15' stroke='%23222' stroke-width='1.5'/></svg>">
+  <style>
+    :root {
+      --bg: oklch(98% 0.005 75);
+      --ink: oklch(18% 0.01 240);
+      --ink-soft: oklch(45% 0.02 240);
+      --ink-faint: oklch(70% 0.01 240);
+      --rule: oklch(88% 0.01 240);
+      --accent: oklch(58% 0.15 35);
+      --accent-soft: oklch(58% 0.15 35 / 0.12);
+
+      --serif: "Iowan Old Style", "Charter", "Georgia", ui-serif, serif;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --mono: "SF Mono", "JetBrains Mono", "Menlo", ui-monospace, monospace;
+
+      --space-section: clamp(4rem, 2rem + 6vw, 8rem);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: oklch(15% 0.01 240);
+        --ink: oklch(94% 0.005 75);
+        --ink-soft: oklch(72% 0.015 240);
+        --ink-faint: oklch(45% 0.015 240);
+        --rule: oklch(28% 0.01 240);
+        --accent: oklch(72% 0.15 40);
+        --accent-soft: oklch(72% 0.15 40 / 0.16);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      margin: 0;
+      max-width: 64rem;
+      padding: 0 1.5rem;
+      margin-inline: auto;
+    }
+
+    /* threads — vertical hairlines as the loom motif */
+    .threads {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image: repeating-linear-gradient(
+        90deg,
+        transparent 0,
+        transparent calc(100% / 12 - 1px),
+        var(--rule) calc(100% / 12 - 1px),
+        var(--rule) calc(100% / 12)
+      );
+      opacity: 0.55;
+      mask-image: linear-gradient(180deg, transparent, black 15%, black 85%, transparent);
+    }
+
+    main { position: relative; z-index: 1; }
+
+    header {
+      padding-top: clamp(3rem, 2rem + 4vw, 6rem);
+      padding-bottom: var(--space-section);
+    }
+
+    .mark {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.75rem;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+      margin: 0;
+    }
+    .mark::before {
+      content: "";
+      display: inline-block;
+      width: 1.75rem;
+      height: 1px;
+      background: var(--accent);
+      transform: translateY(-0.2rem);
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 400;
+      font-size: clamp(2.75rem, 1.5rem + 5vw, 5.75rem);
+      line-height: 1;
+      letter-spacing: -0.025em;
+      margin: 2rem 0 0;
+      max-width: 18ch;
+    }
+
+    h1 em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .lede {
+      max-width: 38rem;
+      font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+      line-height: 1.5;
+      color: var(--ink-soft);
+      margin-top: 2.5rem;
+    }
+
+    section {
+      padding-block: var(--space-section);
+      border-top: 1px solid var(--rule);
+    }
+
+    .label {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin: 0 0 2rem;
+    }
+
+    .pull {
+      font-family: var(--serif);
+      font-size: clamp(1.5rem, 1rem + 2vw, 2.75rem);
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+      max-width: 22ch;
+      margin: 0;
+      font-weight: 400;
+    }
+
+    .pull em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .analogy {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.5rem 2rem;
+      margin: 3rem 0 0;
+      max-width: 40rem;
+    }
+    @media (min-width: 560px) {
+      .analogy { grid-template-columns: 5rem 1fr; row-gap: 1.25rem; }
+    }
+
+    .analogy dt {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--ink-faint);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding-top: 0.15rem;
+    }
+    .analogy dd {
+      margin: 0;
+      color: var(--ink);
+      font-size: 1.05rem;
+    }
+    .analogy dd em {
+      color: var(--accent);
+      font-style: italic;
+    }
+
+    .products {
+      display: grid;
+      gap: 2rem;
+      grid-template-columns: 1fr;
+      margin-top: 2rem;
+    }
+    @media (min-width: 720px) {
+      .products { grid-template-columns: 1fr 1fr; gap: 3rem; }
+    }
+
+    .product {
+      padding: 2rem 0 0;
+      border-top: 1px solid var(--rule);
+      position: relative;
+    }
+
+    .product::before {
+      content: "";
+      display: block;
+      width: 2.5rem;
+      height: 2px;
+      background: var(--accent);
+      position: absolute;
+      top: -1px;
+    }
+
+    .product h3 {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 500;
+      letter-spacing: -0.005em;
+      margin: 0 0 0.5rem;
+      color: var(--ink);
+    }
+
+    .product .status {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.2rem 0.5rem;
+      border-radius: 2px;
+      margin-bottom: 1.5rem;
+    }
+
+    .product .status.soon {
+      color: var(--ink-faint);
+      background: transparent;
+      border: 1px solid var(--rule);
+    }
+
+    .product p {
+      margin: 0 0 1.75rem;
+      color: var(--ink-soft);
+      max-width: 32ch;
+    }
+
+    .product a {
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      color: var(--ink);
+      text-decoration: none;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 0.2rem;
+      transition: border-color 200ms ease, color 200ms ease;
+    }
+
+    .product a[aria-disabled="true"] {
+      color: var(--ink-faint);
+      pointer-events: none;
+    }
+
+    .product a:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .principles {
+      list-style: none;
+      padding: 0;
+      margin: 2rem 0 0;
+      display: grid;
+      gap: 1.5rem;
+      max-width: 44rem;
+    }
+
+    .principles li {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.3rem;
+    }
+    @media (min-width: 560px) {
+      .principles li { grid-template-columns: 10rem 1fr; gap: 1.5rem; }
+    }
+
+    .principles strong {
+      font-family: var(--mono);
+      font-weight: 500;
+      font-size: 0.85rem;
+      color: var(--ink);
+      letter-spacing: -0.005em;
+    }
+
+    .principles span {
+      color: var(--ink-soft);
+    }
+
+    footer {
+      padding-block: 4rem 3rem;
+      border-top: 1px solid var(--rule);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--ink-faint);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+      align-items: baseline;
+    }
+
+    footer a {
+      color: var(--ink-soft);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+      transition: border-color 200ms ease, color 200ms ease;
+    }
+    footer a:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    ::selection {
+      background: var(--accent-soft);
+      color: var(--ink);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="threads" aria-hidden="true"></div>
+
+  <main>
+    <header>
+      <p class="mark">Loom Labs</p>
+      <h1>The runtime where agents <em>live</em>.</h1>
+      <p class="lede">If LLMs are commoditized, the value shifts up the stack. In the agent era, that value lives in the runtime around the model — the layer that gives raw inference persistent state, real tool surfaces, and a long-lived home.</p>
+    </header>
+
+    <section>
+      <p class="label">Mission</p>
+      <p class="pull">If the LLM is the <em>CPU</em>, Loom is the <em>operating system</em>.</p>
+
+      <dl class="analogy">
+        <dt>CPU</dt>
+        <dd>Raw inference. Stateless. <em>Commoditizing fast.</em></dd>
+        <dt>OS</dt>
+        <dd>The substrate that makes the chip useful. <em>Where agency happens.</em></dd>
+      </dl>
+    </section>
+
+    <section>
+      <p class="label">What we ship</p>
+      <div class="products">
+        <article class="product">
+          <h3>loom-workspace</h3>
+          <p class="status">v0.1.0 · alpha</p>
+          <p>The agent runtime + state manager. Each workspace is a long-lived home for one agent — filesystem, memory, browser, shell. Driven over MCP.</p>
+          <a href="https://github.com/loom-labs/loom-workspace">github.com/loom-labs/loom-workspace ↗</a>
+        </article>
+
+        <article class="product">
+          <h3>loom-telemetry</h3>
+          <p class="status soon">coming soon</p>
+          <p>Observability for agent runtimes. Sessions, token use, tool calls, egress — OpenTelemetry-shaped events from any agent runtime, not just Loom.</p>
+          <a href="https://github.com/loom-labs/loom-telemetry" aria-disabled="true">github.com/loom-labs/loom-telemetry</a>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <p class="label">Principles</p>
+      <ul class="principles">
+        <li><strong>Stateful by default</strong> <span>A workspace survives stops, restarts, and node moves. Filesystem, memory, browser context — captured by snapshots.</span></li>
+        <li><strong>MCP-native</strong> <span>The workspace IS the MCP server. Drop into Claude Code, Cursor, or your own loop without an SDK.</span></li>
+        <li><strong>LLM-agnostic</strong> <span>Bring any Anthropic-Messages-compatible provider. We don't lock the brain to the body.</span></li>
+        <li><strong>Open source</strong> <span>Apache 2.0. The runtime layer above the model should not be a vendor moat.</span></li>
+      </ul>
+    </section>
+
+    <footer>
+      <span>Loom Labs</span>
+      <span><a href="https://github.com/loom-labs">github.com/loom-labs ↗</a></span>
+    </footer>
+  </main>
+</body>
+</html>
