@@ -1,732 +1,207 @@
 <!doctype html>
-<html lang="en" data-theme="auto">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Loom — the agent control plane</title>
-  <meta name="description" content="Track and control the agents, tokens, users, and policies your team ships. Observability and governance for AI agents in production.">
-  <meta property="og:title" content="Loom — the agent control plane">
-  <meta property="og:description" content="Track and control the agents your team ships in production.">
-  <meta property="og:type" content="website">
-  <meta name="theme-color" content="#c95628">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><line x1='3' y1='1' x2='3' y2='15' stroke='%23888' stroke-width='1.5'/><line x1='8' y1='1' x2='8' y2='15' stroke='%23c95628' stroke-width='1.5'/><line x1='13' y1='1' x2='13' y2='15' stroke='%23888' stroke-width='1.5'/></svg>">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loom Labs</title>
+<meta name="description" content="Open source, edge, AI. Models that run on the device in front of you.">
 
-  <script>
-    // Apply saved theme before paint to avoid flash.
-    (function () {
-      var saved = localStorage.getItem('loom-theme');
-      var theme = saved || 'auto';
-      document.documentElement.setAttribute('data-theme', theme);
-    })();
-  </script>
+<meta property="og:title" content="Loom Labs">
+<meta property="og:description" content="Open source, edge, AI. Models that run on the device in front of you.">
+<meta property="og:type" content="website">
 
-  <style>
-    :root {
-      --bg: oklch(98% 0.005 75);
-      --ink: oklch(18% 0.01 240);
-      --ink-soft: oklch(45% 0.02 240);
-      --ink-faint: oklch(70% 0.01 240);
-      --rule: oklch(88% 0.01 240);
-      --surface: oklch(96% 0.008 75);
-      --accent: oklch(58% 0.15 35);
-      --accent-soft: oklch(58% 0.15 35 / 0.12);
+<script>
+  // Before first paint, so the page never flashes the wrong theme.
+  (function () {
+    const stored = localStorage.getItem('loom-theme');
+    document.documentElement.dataset.theme = stored === 'system'
+      ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : (stored || 'light');
+    document.documentElement.dataset.themeChoice = stored || 'light';
+  })();
+</script>
 
-      --serif: "Iowan Old Style", "Charter", "Georgia", ui-serif, serif;
-      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-      --mono: "SF Mono", "JetBrains Mono", "Menlo", ui-monospace, monospace;
+<style>
+  /* Same tokens as the Beagle page, so the two read as one brand. */
+  :root {
+    --white: #ffffff;
+    --ink: #0b0d10;
+    --muted: #5b6470;
+    --faint: #8b94a1;
+    --line: #e7e9ee;
+    --wash: #f7f8fa;
+    --brand: #ba763a;
 
-      --space-section: clamp(4rem, 2rem + 6vw, 8rem);
-    }
+    --shell: min(720px, 88vw);
+    --ease: cubic-bezier(.16, 1, .3, 1);
+    color-scheme: light;
+  }
 
-    [data-theme="dark"] {
-      --bg: oklch(15% 0.01 240);
-      --ink: oklch(94% 0.005 75);
-      --ink-soft: oklch(72% 0.015 240);
-      --ink-faint: oklch(45% 0.015 240);
-      --rule: oklch(28% 0.01 240);
-      --surface: oklch(20% 0.012 240);
-      --accent: oklch(72% 0.15 40);
-      --accent-soft: oklch(72% 0.15 40 / 0.16);
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --white: #0c0e12; --ink: #f3f5f8; --muted: #a2abb8; --faint: #7b8492;
+      --line: #21252d; --wash: #14171d; --brand: #d9945a; color-scheme: dark;
     }
+  }
 
-    @media (prefers-color-scheme: dark) {
-      [data-theme="auto"] {
-        --bg: oklch(15% 0.01 240);
-        --ink: oklch(94% 0.005 75);
-        --ink-soft: oklch(72% 0.015 240);
-        --ink-faint: oklch(45% 0.015 240);
-        --rule: oklch(28% 0.01 240);
-        --surface: oklch(20% 0.012 240);
-        --accent: oklch(72% 0.15 40);
-        --accent-soft: oklch(72% 0.15 40 / 0.16);
-      }
-    }
+  :root[data-theme="dark"] {
+    --white: #0c0e12; --ink: #f3f5f8; --muted: #a2abb8; --faint: #7b8492;
+    --line: #21252d; --wash: #14171d; --brand: #d9945a; color-scheme: dark;
+  }
 
-    *, *::before, *::after { box-sizing: border-box; }
+  * { box-sizing: border-box; }
 
-    html {
-      background: var(--bg);
-      color: var(--ink);
-      font-family: var(--sans);
-      font-size: 16px;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-      transition: background-color 200ms ease, color 200ms ease;
-    }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--white);
+    color: var(--ink);
+    font: 400 16px/1.6 -apple-system, "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
 
-    body {
-      margin: 0;
-      max-width: 64rem;
-      padding: 0 1.5rem;
-      margin-inline: auto;
-    }
+  a { color: inherit; text-decoration: none; }
+  .shell { width: var(--shell); margin-inline: auto; }
 
-    /* threads — vertical hairlines as the loom motif */
-    .threads {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      background-image: repeating-linear-gradient(
-        90deg,
-        transparent 0,
-        transparent calc(100% / 12 - 1px),
-        var(--rule) calc(100% / 12 - 1px),
-        var(--rule) calc(100% / 12)
-      );
-      opacity: 0.55;
-      mask-image: linear-gradient(180deg, transparent, black 15%, black 85%, transparent);
-    }
+  nav .shell { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+  .wordmark { font-weight: 620; letter-spacing: -.02em; }
+  .nav-right { display: flex; align-items: center; gap: 1.1rem; font-size: .92rem; color: var(--muted); }
+  .nav-right a:hover { color: var(--ink); }
 
-    main { position: relative; z-index: 1; }
+  .theme-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--white); color: var(--muted);
+    cursor: pointer; padding: 0;
+    transition: color .2s var(--ease), border-color .2s var(--ease);
+  }
+  .theme-toggle:hover { color: var(--ink); border-color: var(--brand); }
+  .theme-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .theme-toggle svg { width: 16px; height: 16px; display: block; }
+  .theme-toggle .icon { display: none; }
+  :root[data-theme-choice="light"] .icon-light,
+  :root[data-theme-choice="dark"] .icon-dark,
+  :root[data-theme-choice="system"] .icon-system { display: block; }
 
-    /* theme toggle */
-    .topbar {
-      position: fixed;
-      top: 1.5rem;
-      right: 1.5rem;
-      z-index: 10;
-    }
-    .theme-toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.15rem;
-      padding: 0.3rem;
-      background: var(--surface);
-      border: 1px solid var(--rule);
-      border-radius: 999px;
-      transition: border-color 200ms ease, background 200ms ease;
-    }
-    .theme-toggle:hover { border-color: var(--accent); }
-    .theme-toggle button {
-      all: unset;
-      cursor: pointer;
-      padding: 0.35rem 0.75rem;
-      border-radius: 999px;
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--ink-faint);
-      transition: color 200ms ease, background 200ms ease, box-shadow 200ms ease;
-    }
-    .theme-toggle button:hover { color: var(--ink); }
-    .theme-toggle button[aria-pressed="true"] {
-      background: var(--bg);
-      color: var(--accent);
-      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
-    }
-    [data-theme="dark"] .theme-toggle button[aria-pressed="true"] {
-      box-shadow: 0 1px 2px rgba(0,0,0,0.3);
-    }
+  main { flex: 1; padding: clamp(3.5rem, 2rem + 8vw, 8rem) 0 0; }
 
-    header {
-      padding-top: clamp(3rem, 2rem + 4vw, 6rem);
-      padding-bottom: var(--space-section);
-    }
+  h1 { margin: 0 0 1.1rem; font-size: clamp(2.4rem, 1.4rem + 4vw, 3.6rem); letter-spacing: -.04em; line-height: 1; font-weight: 600; }
 
-    .mark {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 0.75rem;
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--ink-soft);
-      margin: 0;
-    }
-    .mark::before {
-      content: "";
-      display: inline-block;
-      width: 1.75rem;
-      height: 1px;
-      background: var(--accent);
-      transform: translateY(-0.2rem);
-    }
+  .theme-line {
+    margin: 0 0 1rem;
+    font-size: clamp(1rem, .95rem + .4vw, 1.15rem);
+    font-weight: 580;
+    letter-spacing: -.01em;
+  }
+  .theme-line span { color: var(--faint); margin: 0 .4rem; font-weight: 400; }
 
-    h1 {
-      font-family: var(--serif);
-      font-weight: 400;
-      font-size: clamp(2.75rem, 1.5rem + 5vw, 5.75rem);
-      line-height: 1;
-      letter-spacing: -0.025em;
-      margin: 2rem 0 0;
-      max-width: 16ch;
-    }
-    h1 em {
-      font-style: italic;
-      color: var(--accent);
-    }
+  .sub { margin: 0 0 3.5rem; color: var(--muted); max-width: 44ch; }
 
-    .lede {
-      max-width: 42rem;
-      font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
-      line-height: 1.5;
-      color: var(--ink-soft);
-      margin-top: 2.5rem;
-    }
+  h2 {
+    margin: 0 0 1rem;
+    font-size: .76rem;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--faint);
+    font-weight: 650;
+  }
 
-    section {
-      padding-block: var(--space-section);
-      border-top: 1px solid var(--rule);
-    }
+  .project {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    transition: border-color .25s var(--ease), transform .25s var(--ease);
+  }
+  .project:hover { border-color: color-mix(in oklab, var(--brand) 55%, var(--line)); transform: translateY(-2px); }
+  .project img { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+  .project h3 { margin: 0 0 .25rem; font-size: 1.02rem; font-weight: 600; letter-spacing: -.015em; }
+  .project p { margin: 0; color: var(--muted); font-size: .92rem; }
+  .project .meta { margin-top: .5rem; font-size: .8rem; color: var(--faint); }
 
-    .label {
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--ink-faint);
-      margin: 0 0 2rem;
-    }
+  footer { padding: 3rem 0 2.5rem; color: var(--faint); font-size: .86rem; }
+  footer .shell { display: flex; justify-content: space-between; gap: .5rem 1.5rem; flex-wrap: wrap; }
+  footer a:hover { color: var(--brand); }
 
-    .pull {
-      font-family: var(--serif);
-      font-size: clamp(1.5rem, 1rem + 2vw, 2.5rem);
-      line-height: 1.25;
-      letter-spacing: -0.015em;
-      max-width: 28ch;
-      margin: 0;
-      font-weight: 400;
-    }
-    .pull em {
-      font-style: italic;
-      color: var(--accent);
-    }
-
-    /* track + control split */
-    .pillars {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 3rem;
-      margin-top: 0;
-    }
-    @media (min-width: 720px) {
-      .pillars { grid-template-columns: 1fr 1fr; gap: 4rem; }
-    }
-
-    .pillar h3 {
-      font-family: var(--serif);
-      font-weight: 400;
-      font-size: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
-      letter-spacing: -0.02em;
-      margin: 0 0 0.5rem;
-      line-height: 1.1;
-    }
-    .pillar h3 em {
-      font-style: italic;
-      color: var(--accent);
-    }
-
-    .pillar .lede-sm {
-      color: var(--ink-soft);
-      margin: 0 0 2rem;
-      max-width: 36ch;
-    }
-
-    .pillar ul {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-    }
-
-    .pillar li {
-      display: flex;
-      gap: 1rem;
-      align-items: baseline;
-      padding-block: 0.85rem;
-      border-bottom: 1px solid var(--rule);
-    }
-    .pillar li:last-child { border-bottom: none; }
-
-    .pillar li code {
-      flex-shrink: 0;
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      color: var(--accent);
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      width: 5.5rem;
-      padding-top: 0.05rem;
-    }
-
-    .pillar li span {
-      color: var(--ink);
-      font-size: 0.95rem;
-    }
-
-    /* architecture diagram */
-    .arch {
-      margin: 2rem 0 0;
-      display: grid;
-      gap: 1.25rem;
-    }
-
-    .arch-tier {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      padding: 1.25rem 1.5rem;
-      border: 1px solid var(--rule);
-      border-radius: 4px;
-      background: var(--surface);
-    }
-
-    .arch-tier-label {
-      flex-shrink: 0;
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--ink-faint);
-      min-width: 7rem;
-    }
-
-    .arch-nodes {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-    }
-
-    .arch-nodes span {
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      color: var(--ink);
-      padding: 0.25rem 0.6rem;
-      border: 1px solid var(--rule);
-      border-radius: 3px;
-    }
-
-    .arch-edge {
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--ink-faint);
-      text-align: center;
-      padding: 0.25rem 0;
-    }
-
-    .arch-edge::before, .arch-edge::after {
-      content: "";
-      display: inline-block;
-      width: 0.5rem;
-      height: 1px;
-      background: var(--ink-faint);
-      vertical-align: middle;
-      margin: 0 0.5rem;
-      opacity: 0.6;
-    }
-
-    .arch-band {
-      padding: 1.5rem 1.5rem 1.25rem;
-      border: 1px solid var(--accent);
-      border-radius: 4px;
-      background: var(--accent-soft);
-      position: relative;
-    }
-
-    .arch-band-label {
-      display: inline-block;
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 1.25rem;
-      padding: 0.2rem 0.5rem;
-      background: var(--bg);
-      border: 1px solid var(--accent);
-      border-radius: 2px;
-    }
-
-    .arch-band-products {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 1rem;
-    }
-    @media (min-width: 640px) {
-      .arch-band-products {
-        grid-template-columns: 1fr auto 1fr;
-        align-items: stretch;
-        gap: 1rem;
-      }
-    }
-
-    .arch-product {
-      padding: 1rem 1.25rem;
-      background: var(--bg);
-      border: 1px solid var(--rule);
-      border-radius: 3px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 0.3rem;
-    }
-
-    .arch-product-name {
-      font-family: var(--mono);
-      font-size: 0.95rem;
-      font-weight: 500;
-      color: var(--ink);
-    }
-
-    .arch-product-role {
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      color: var(--ink-soft);
-      letter-spacing: 0.02em;
-    }
-
-    .arch-product-status {
-      font-family: var(--mono);
-      font-size: 0.6rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      margin-top: 0.4rem;
-    }
-    .arch-product-status.shipped { color: var(--accent); }
-    .arch-product-status.soon { color: var(--ink-faint); }
-
-    .arch-bridge {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent);
-      padding: 0.5rem 0.25rem;
-      writing-mode: horizontal-tb;
-    }
-    @media (min-width: 640px) {
-      .arch-bridge {
-        flex-direction: column;
-        gap: 0.25rem;
-        padding: 0.25rem 0.5rem;
-      }
-    }
-
-    .arch-bridge::before { content: "←"; }
-    .arch-bridge::after { content: "→"; }
-    @media (min-width: 640px) {
-      .arch-bridge::before { content: "↑"; }
-      .arch-bridge::after { content: "↓"; }
-    }
-
-    .arch-user {
-      text-align: center;
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--ink-faint);
-      padding-top: 0.5rem;
-    }
-
-    /* products */
-    .products {
-      display: grid;
-      gap: 2rem;
-      grid-template-columns: 1fr;
-      margin-top: 2rem;
-    }
-    @media (min-width: 720px) {
-      .products { grid-template-columns: 1fr 1fr; gap: 3rem; }
-    }
-
-    .product {
-      padding: 2rem 0 0;
-      border-top: 1px solid var(--rule);
-      position: relative;
-    }
-    .product::before {
-      content: "";
-      display: block;
-      width: 2.5rem;
-      height: 2px;
-      background: var(--accent);
-      position: absolute;
-      top: -1px;
-    }
-    .product h3 {
-      font-family: var(--mono);
-      font-size: 1.05rem;
-      font-weight: 500;
-      letter-spacing: -0.005em;
-      margin: 0 0 0.5rem;
-      color: var(--ink);
-    }
-    .product .status {
-      display: inline-block;
-      font-family: var(--mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--accent);
-      background: var(--accent-soft);
-      padding: 0.2rem 0.5rem;
-      border-radius: 2px;
-      margin-bottom: 1.5rem;
-    }
-    .product .status.soon {
-      color: var(--ink-faint);
-      background: transparent;
-      border: 1px solid var(--rule);
-    }
-    .product p {
-      margin: 0 0 1.75rem;
-      color: var(--ink-soft);
-      max-width: 36ch;
-    }
-    .product a {
-      font-family: var(--mono);
-      font-size: 0.85rem;
-      color: var(--ink);
-      text-decoration: none;
-      border-bottom: 1px solid var(--rule);
-      padding-bottom: 0.2rem;
-      transition: border-color 200ms ease, color 200ms ease;
-    }
-    .product a[aria-disabled="true"] {
-      color: var(--ink-faint);
-      pointer-events: none;
-    }
-    .product a:hover {
-      color: var(--accent);
-      border-color: var(--accent);
-    }
-
-    footer {
-      padding-block: 4rem 3rem;
-      border-top: 1px solid var(--rule);
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      color: var(--ink-faint);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 1rem;
-      align-items: baseline;
-    }
-    footer a {
-      color: var(--ink-soft);
-      text-decoration: none;
-      border-bottom: 1px solid transparent;
-      transition: border-color 200ms ease, color 200ms ease;
-    }
-    footer a:hover {
-      color: var(--accent);
-      border-color: var(--accent);
-    }
-
-    ::selection {
-      background: var(--accent-soft);
-      color: var(--ink);
-    }
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 3px;
-      border-radius: 2px;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition: none !important;
-      }
-    }
-  </style>
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: .01ms !important; }
+  }
+</style>
 </head>
 <body>
-  <div class="threads" aria-hidden="true"></div>
 
-  <div class="topbar">
-    <div class="theme-toggle" role="group" aria-label="Theme">
-      <button type="button" data-theme-set="light" aria-pressed="false" title="Light theme">Light</button>
-      <button type="button" data-theme-set="auto" aria-pressed="true" title="System theme">Auto</button>
-      <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark theme">Dark</button>
+<nav>
+  <div class="shell">
+    <span class="wordmark">Loom Labs</span>
+    <div class="nav-right">
+      <a href="https://github.com/loom-labs">GitHub</a>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Change theme">
+        <svg class="icon icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/>
+        </svg>
+        <svg class="icon icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/>
+        </svg>
+        <svg class="icon icon-system" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7"/>
+        </svg>
+      </button>
     </div>
   </div>
+</nav>
 
-  <main>
-    <header>
-      <p class="mark">Loom Labs</p>
-      <h1>The agent <em>control plane.</em></h1>
-      <p class="lede">Track and control the agents, tokens, users, and policies your team ships in production. Observability and governance for the AI agents you actually have to operate.</p>
-    </header>
+<main>
+  <div class="shell">
+    <h1>Loom Labs</h1>
+    <p class="theme-line">open source<span>·</span>edge<span>·</span>AI</p>
+    <p class="sub">Models that run on the device in front of you.</p>
 
-    <section>
-      <p class="label">Mission</p>
-      <p class="pull">Every agent your team ships needs the same three things: <em>somewhere to live, someone watching, and rules it can't break.</em></p>
-    </section>
+    <h2>Projects</h2>
+    <a class="project" href="/beagle/">
+      <img src="/beagle/logo.png" alt="">
+      <span>
+        <h3>Beagle</h3>
+        <p>Dictation and text-to-speech for macOS, running entirely on the Apple Neural Engine.</p>
+        <p class="meta">Swift · Parakeet TDT + Kokoro-82M · Apache-2.0</p>
+      </span>
+    </a>
+  </div>
+</main>
 
-    <section>
-      <p class="label">What Loom does</p>
-      <div class="pillars">
-        <article class="pillar">
-          <h3>Track <em>what happened.</em></h3>
-          <p class="lede-sm">Every agent run becomes a structured record. Nothing the agent did, spent, called, or reached escapes the trace.</p>
-          <ul>
-            <li><code>Agents</code><span>Sessions, lifespan, where they ran</span></li>
-            <li><code>Tokens</code><span>Input, output, cache — per session, model, user</span></li>
-            <li><code>Users</code><span>Who spawned what, scoped by org / team / key</span></li>
-            <li><code>LLMs</code><span>Which models, which providers, which gateways</span></li>
-            <li><code>Tools</code><span>Tool calls with args, results, latencies</span></li>
-            <li><code>Egress</code><span>Every host the agent reached, allowed or denied</span></li>
-          </ul>
-        </article>
+<footer>
+  <div class="shell">
+    <span>© Loom Labs · <a href="https://github.com/saharshbarve">Saharsh Barve</a></span>
+    <span>Apache-2.0</span>
+  </div>
+</footer>
 
-        <article class="pillar">
-          <h3>Control <em>what's allowed.</em></h3>
-          <p class="lede-sm">Policies as code, enforced where the agent actually runs. Audit trail on every decision, allow or deny.</p>
-          <ul>
-            <li><code>Egress</code><span>Per-workspace allowlists with wildcards</span></li>
-            <li><code>Models</code><span>Route to specific providers, fall back, cap spend</span></li>
-            <li><code>Resources</code><span>RAM, CPU, time — caps the agent can't exceed</span></li>
-            <li><code>Tools</code><span>Whitelist MCP tools per workspace, per role</span></li>
-            <li><code>Auth</code><span>Scoped tokens, org / team / project boundaries</span></li>
-            <li><code>Audit</code><span>Every policy decision, signed and queryable</span></li>
-          </ul>
-        </article>
-      </div>
-    </section>
+<script>
+  const order = ['light', 'dark', 'system'];
+  const root = document.documentElement;
+  const toggle = document.getElementById('theme-toggle');
+  const prefersDark = matchMedia('(prefers-color-scheme: dark)');
 
-    <section>
-      <p class="label">Architecture</p>
-      <p class="pull">Loom sits between your <em>client</em> and the <em>LLM gateway</em> — the layer that knows what every agent did, has, and is allowed to do.</p>
+  function apply(choice) {
+    root.dataset.themeChoice = choice;
+    root.dataset.theme = choice === 'system' ? (prefersDark.matches ? 'dark' : 'light') : choice;
+    localStorage.setItem('loom-theme', choice);
+    toggle.title = `Theme: ${choice}`;
+  }
 
-      <div class="arch" aria-label="Loom architecture diagram">
-        <div class="arch-tier" data-tier="llms">
-          <span class="arch-tier-label">LLMs</span>
-          <div class="arch-nodes">
-            <span>Claude</span>
-            <span>OpenAI</span>
-            <span>Moonshot</span>
-            <span>Local Qwen</span>
-            <span>…</span>
-          </div>
-        </div>
+  apply(localStorage.getItem('loom-theme') || 'light');
+  toggle.addEventListener('click', () => {
+    apply(order[(order.indexOf(root.dataset.themeChoice) + 1) % order.length]);
+  });
+  prefersDark.addEventListener('change', () => {
+    if (root.dataset.themeChoice === 'system') apply('system');
+  });
+</script>
 
-        <div class="arch-edge">tokens ↓</div>
-
-        <div class="arch-tier" data-tier="gateway">
-          <span class="arch-tier-label">LLM Gateway</span>
-          <div class="arch-nodes">
-            <span>OpenRouter</span>
-            <span>LiteLLM</span>
-            <span>Portkey</span>
-            <span>Direct SDK</span>
-          </div>
-        </div>
-
-        <div class="arch-edge">requests · state ↓</div>
-
-        <div class="arch-band">
-          <span class="arch-band-label">Loom control plane</span>
-          <div class="arch-band-products">
-            <div class="arch-product">
-              <span class="arch-product-name">loom-workspace</span>
-              <span class="arch-product-role">state · policies · tools</span>
-              <span class="arch-product-status shipped">● shipped · v0.1.0</span>
-            </div>
-            <div class="arch-bridge" aria-hidden="true">
-              <span>state</span>
-              <span>info</span>
-            </div>
-            <div class="arch-product">
-              <span class="arch-product-name">loom-telemetry</span>
-              <span class="arch-product-role">sessions · tokens · audit</span>
-              <span class="arch-product-status soon">○ coming soon</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="arch-edge">MCP ↑↓</div>
-
-        <div class="arch-tier" data-tier="client">
-          <span class="arch-tier-label">Client</span>
-          <div class="arch-nodes">
-            <span>Claude Code</span>
-            <span>Cursor</span>
-            <span>OpenHands</span>
-            <span>your loop</span>
-          </div>
-        </div>
-
-        <div class="arch-user">User</div>
-      </div>
-    </section>
-
-    <section>
-      <p class="label">Built as two products</p>
-      <p class="pull" style="margin-bottom: 0;">One plane, two surfaces — <em>state</em> and <em>visibility</em>.</p>
-      <div class="products">
-        <article class="product">
-          <h3>loom-workspace</h3>
-          <p class="status">v0.1.0 · alpha</p>
-          <p>Where agent state lives and policies are enforced. Each workspace is a long-lived, scoped, audited home for one agent — filesystem, memory, browser, tools. Driven over MCP.</p>
-          <a href="https://github.com/loom-labs/loom-workspace">github.com/loom-labs/loom-workspace ↗</a>
-        </article>
-
-        <article class="product">
-          <h3>loom-telemetry</h3>
-          <p class="status soon">coming soon</p>
-          <p>Where activity becomes observable. Sessions, tokens, tool calls, egress decisions — OpenTelemetry-shaped events from loom-workspace or any agent runtime you already run.</p>
-          <a href="https://github.com/loom-labs/loom-telemetry" aria-disabled="true">github.com/loom-labs/loom-telemetry</a>
-        </article>
-      </div>
-    </section>
-
-    <footer>
-      <span>Loom Labs</span>
-      <span><a href="https://github.com/loom-labs">github.com/loom-labs ↗</a></span>
-    </footer>
-  </main>
-
-  <script>
-    (function () {
-      var html = document.documentElement;
-      var buttons = document.querySelectorAll('[data-theme-set]');
-
-      function applyTheme(theme) {
-        html.setAttribute('data-theme', theme);
-        buttons.forEach(function (btn) {
-          btn.setAttribute('aria-pressed', btn.dataset.themeSet === theme ? 'true' : 'false');
-        });
-        try { localStorage.setItem('loom-theme', theme); } catch (e) {}
-      }
-
-      applyTheme(html.getAttribute('data-theme') || 'auto');
-
-      buttons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          applyTheme(btn.dataset.themeSet);
-        });
-      });
-    })();
-  </script>
 </body>
 </html>
